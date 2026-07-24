@@ -1,15 +1,21 @@
-import type { Direction, EnemyKind, PerkId, RecipeId, RouteWave, SupplyEvent, TrophyId, WagonId } from './game/types';
+import type {
+  Direction,
+  EnemyKind,
+  PerkId,
+  RecipeId,
+  RouteWave,
+  StageVariantId,
+  SupplyEvent,
+  TrophyId,
+  WagonId,
+} from './game/types';
 
-/**
- * Единая точка настройки плейтест-гипотез.
- * Расстояния — метры, время — секунды, скорость — м/с.
- */
 export const GAME_CONFIG = {
   meta: {
     title: 'NECRO TRAIN',
     chapter: 'МЁРТВЫЕ ПУСТОШИ',
     routeName: 'Путь к Бастионам Рассвета',
-    targetTimeSec: 150,
+    targetTimeSec: 210,
     cargoStarThreshold: 70,
   },
   rules: {
@@ -18,62 +24,121 @@ export const GAME_CONFIG = {
   runtime: {
     tickMs: 50,
     maxStepSec: 0.12,
-    placementTimeScale: 0.25,
+    placementTimeScale: 0.2,
     debugSpeedMin: 0.25,
     debugSpeedMax: 12,
   },
   route: {
-    totalDistance: 7600,
-    retreatRate: 0.24,
+    totalDistance: 11200,
+    retreatRate: 0.28,
     supplies: [
-      { distance: 300, trophy: 'soul' },
-      { distance: 1240, trophy: 'fang' },
-      { distance: 2050, trophy: 'ichor' },
-      { distance: 3140, trophy: 'bone' },
-      { distance: 4110, trophy: 'soul' },
-      { distance: 5320, trophy: 'fang' },
-      { distance: 6450, trophy: 'ichor' },
+      { distance: 480, trophy: 'soul' },
+      { distance: 1420, trophy: 'fang' },
+      { distance: 2480, trophy: 'ichor' },
+      { distance: 3610, trophy: 'bone' },
+      { distance: 4760, trophy: 'soul' },
+      { distance: 5940, trophy: 'fang' },
+      { distance: 7120, trophy: 'ichor' },
+      { distance: 8320, trophy: 'bone' },
+      { distance: 9550, trophy: 'soul' },
+      { distance: 10480, trophy: 'fang' },
     ] satisfies SupplyEvent[],
   },
+  stageVariants: {
+    flanks: {
+      name: 'ФЛАНГОВЫЙ ШТОРМ',
+      description: 'Много мелких целей с обоих бортов. Катушка быстро поворачивается и бьёт сразу несколько врагов.',
+      intel: 'БОКА · МНОГО МЕЛКИХ ЦЕЛЕЙ',
+      directions: ['left', 'right', 'left', 'right', 'left', 'right', 'left', 'right'],
+      spawnMultiplier: 0.86,
+      healthMultiplier: 1.12,
+      lengthMultiplier: 0.95,
+    },
+    pursuit: {
+      name: 'ХВОСТОВАЯ ОХОТА',
+      description: 'Большинство атак идёт с хвоста. Последний вагон получает лучший угол и меньше теряет урона.',
+      intel: 'ХВОСТ · БЫСТРЫЕ ПРОРЫВЫ',
+      directions: ['rear', 'rear', 'left', 'rear', 'right', 'rear', 'left', 'rear'],
+      spawnMultiplier: 0.94,
+      healthMultiplier: 1.09,
+      lengthMultiplier: 1.06,
+    },
+    heavy: {
+      name: 'ТЯЖЁЛЫЙ КАРАВАН',
+      description: 'Во многих волнах есть броня. Гарпун наносит бронированным врагам на 70% больше урона.',
+      intel: 'БРОНЯ · ДОЛГИЕ УГРОЗЫ',
+      directions: ['right', 'rear', 'left', 'right', 'rear', 'left', 'right', 'rear'],
+      spawnMultiplier: 1.12,
+      healthMultiplier: 1.18,
+      lengthMultiplier: 1.14,
+    },
+  } satisfies Record<StageVariantId, {
+    name: string;
+    description: string;
+    intel: string;
+    directions: Direction[];
+    spawnMultiplier: number;
+    healthMultiplier: number;
+    lengthMultiplier: number;
+  }>,
   train: {
     baseSpeed: 42,
     initialSpeed: 42,
     minSpeed: 36,
     maxSpeed: 82,
-    acceleration: 3.2,
-    drag: 2.3,
+    acceleration: 3.4,
+    drag: 2.5,
     greenZone: [58, 68] as [number, number],
     redZone: 72,
-    overspeedCargoDamagePerSec: 1.1,
+    overspeedCargoDamagePerSec: 1.15,
     maxCargo: 100,
     armorReduction: 0.2,
   },
   trophies: {
-    slotDurationSec: 28,
+    slotDurationSec: 30,
     storageSize: 5,
-    fragmentThreshold: 3,
-    overflowWarningSec: 4,
+    overflowWarningSec: 5,
     initialStorage: ['bone', 'ichor', null, null, null] as (TrophyId | null)[],
     order: ['bone', 'fang', 'ichor', 'soul'] as TrophyId[],
     definitions: {
       bone: {
-        name: 'Кость', short: 'КОСТЬ', symbol: '✦', color: '#f3d59b',
-        sprite: '/assets/trophies/bone.png', effect: '+1 цель',
+        name: 'Кость',
+        short: 'КОСТЬ',
+        symbol: '✦',
+        color: '#f3d59b',
+        sprite: '/assets/trophies/bone.png',
+        effect: '+1 цель',
+        origin: 'Останок поверженного врага.',
         fuel: { thrust: 10, duration: 20 },
       },
       fang: {
-        name: 'Клык', short: 'КЛЫК', symbol: '◆', color: '#ff9d45',
-        sprite: '/assets/trophies/fang.png', effect: '+50% урона',
+        name: 'Клык',
+        short: 'КЛЫК',
+        symbol: '◆',
+        color: '#ff9d45',
+        sprite: '/assets/trophies/fang.png',
+        effect: '+50% урона',
+        origin: 'Останок поверженного врага.',
         fuel: { thrust: 20, duration: 8 },
       },
       ichor: {
-        name: 'Ихор', short: 'ИХОР', symbol: 'ϟ', color: '#ff6b39',
-        sprite: '/assets/trophies/ichor.png', effect: '+35% скорости атаки',
+        name: 'Ихор',
+        short: 'ИХОР',
+        symbol: 'ϟ',
+        color: '#ff6b39',
+        sprite: '/assets/trophies/ichor.png',
+        effect: '+35% скорости атаки',
+        origin: 'Останок поверженного врага.',
         fuel: { thrust: 15, duration: 11 },
       },
       soul: {
-        name: 'Душа', short: 'ДУША', symbol: '◎', color: '#55e6ff',
-        sprite: '/assets/trophies/soul.png', effect: '+35% дальности',
+        name: 'Душа',
+        short: 'ДУША',
+        symbol: '◎',
+        color: '#55e6ff',
+        sprite: '/assets/trophies/soul.png',
+        effect: '+35% дальности',
+        origin: 'Останок поверженного врага.',
         fuel: { thrust: 12, duration: 15 },
       },
     } satisfies Record<TrophyId, {
@@ -83,24 +148,79 @@ export const GAME_CONFIG = {
       color: string;
       sprite: string;
       effect: string;
+      origin: string;
       fuel: { thrust: number; duration: number };
     }>,
   },
   wagons: {
     mortar: {
-      name: 'Костяная мортира', short: 'МОРТИРА', sprite: '/assets/train/mortar-v2.png',
-      damage: 28, rate: 1.75, baseTargets: 2, acquireAt: 0.08,
-      color: '#f0c27b', role: 'Медленно · 2 цели', directions: ['front', 'left'],
+      name: 'Костяная мортира',
+      short: 'МОРТИРА',
+      sprite: '/assets/train/mortar-v2.png',
+      damage: 34,
+      rate: 2.1,
+      baseTargets: 1,
+      color: '#f0c27b',
+      role: 'НАВЕСНОЙ ВЗРЫВ',
+      summary: 'Снаряд летит с задержкой и взрывает плотную группу.',
+      pattern: 'ПО ТОЛПЕ · ВЗРЫВ',
+      turnSpeed: 33,
+      returnSpeedMultiplier: 2.2,
+      defaultAimAngle: 180,
+      arcDegrees: 48,
+      range: 48,
+      attackType: 'mortar',
+      splashRadius: 17,
+      chainTargets: 0,
+      armorBonus: 0,
+      knockback: 0,
+      favorite: 'bone',
     },
     coil: {
-      name: 'Катушка душ', short: 'КАТУШКА', sprite: '/assets/train/coil-v2.png',
-      damage: 13, rate: 0.62, baseTargets: 1, acquireAt: 0.22,
-      color: '#a87cff', role: 'Быстро · круговой охват', directions: ['left', 'right'],
+      name: 'Катушка душ',
+      short: 'КАТУШКА',
+      sprite: '/assets/train/coil-v2.png',
+      damage: 14,
+      rate: 0.72,
+      baseTargets: 2,
+      color: '#a87cff',
+      role: 'ЦЕПНАЯ МОЛНИЯ',
+      summary: 'Мгновенный разряд перескакивает между несколькими целями.',
+      pattern: 'НЕСКОЛЬКО ЦЕЛЕЙ · МОЛНИЯ',
+      turnSpeed: 75,
+      returnSpeedMultiplier: 1.8,
+      defaultAimAngle: 0,
+      arcDegrees: 32,
+      range: 43,
+      attackType: 'coil',
+      splashRadius: 0,
+      chainTargets: 2,
+      armorBonus: 0,
+      knockback: 0,
+      favorite: 'soul',
     },
     harpoon: {
-      name: 'Гарпунная бойня', short: 'ГАРПУН', sprite: '/assets/train/harpoon-v2.png',
-      damage: 42, rate: 1.45, baseTargets: 1, acquireAt: 0.38,
-      color: '#ff7557', role: 'Тяжёлый удар · ближний бой', directions: ['right', 'rear'],
+      name: 'Гарпунная бойня',
+      short: 'ГАРПУН',
+      sprite: '/assets/train/harpoon-v2.png',
+      damage: 48,
+      rate: 1.65,
+      baseTargets: 1,
+      color: '#ff7557',
+      role: 'ТЯЖЁЛЫЙ ГАРПУН',
+      summary: 'Пробивает одну бронированную цель и отбрасывает её от состава.',
+      pattern: 'ПРОТИВ БРОНИ · ОТБРАСЫВАНИЕ',
+      turnSpeed: 47,
+      returnSpeedMultiplier: 2,
+      defaultAimAngle: 90,
+      arcDegrees: 18,
+      range: 40,
+      attackType: 'harpoon',
+      splashRadius: 0,
+      chainTargets: 0,
+      armorBonus: 0.7,
+      knockback: 0.13,
+      favorite: 'fang',
     },
   } satisfies Record<WagonId, {
     name: string;
@@ -109,17 +229,28 @@ export const GAME_CONFIG = {
     damage: number;
     rate: number;
     baseTargets: number;
-    acquireAt: number;
     color: string;
     role: string;
-    directions: Direction[];
+    summary: string;
+    pattern: string;
+    turnSpeed: number;
+    returnSpeedMultiplier: number;
+    defaultAimAngle: number;
+    arcDegrees: number;
+    range: number;
+    attackType: 'mortar' | 'coil' | 'harpoon';
+    splashRadius: number;
+    chainTargets: number;
+    armorBonus: number;
+    knockback: number;
+    favorite: TrophyId;
   }>,
   enemies: {
-    hound: { name: 'Костегончая', sprite: '/assets/enemies/hound.png', hp: 55, speed: 0.13, damage: 4, attackRate: 1.5, xp: 10 },
-    flyer: { name: 'Прахокрыл', sprite: '/assets/enemies/flyer.png', hp: 72, speed: 0.1, damage: 5, attackRate: 1.8, xp: 12 },
-    boarder: { name: 'Крюкач', sprite: '/assets/enemies/boarder.png', hp: 98, speed: 0.085, damage: 7, attackRate: 1.4, xp: 16 },
-    blockade: { name: 'Костяной заслон', sprite: '/assets/enemies/blockade.png', hp: 260, speed: 0.045, damage: 12, attackRate: 2.5, xp: 28 },
-    boss: { name: 'Пустынный оссуарий', sprite: '/assets/enemies/boss.png', hp: 720, speed: 0.055, damage: 10, attackRate: 2, xp: 75 },
+    hound: { name: 'Костегончая', sprite: '/assets/enemies/hound.png', hp: 72, speed: 0.19, damage: 5, attackRate: 1.35, attackAt: 1, armored: false, xp: 0.15 },
+    flyer: { name: 'Прахокрыл', sprite: '/assets/enemies/flyer.png', hp: 86, speed: 0.155, damage: 6, attackRate: 1.55, attackAt: 1, armored: false, xp: 0.2 },
+    boarder: { name: 'Крюкач', sprite: '/assets/enemies/boarder.png', hp: 126, speed: 0.13, damage: 8, attackRate: 1.25, attackAt: 1, armored: false, xp: 0.3 },
+    blockade: { name: 'Костяной заслон', sprite: '/assets/enemies/blockade.png', hp: 330, speed: 0.083, damage: 13, attackRate: 2.2, attackAt: 1, armored: true, xp: 0.7 },
+    boss: { name: 'Пустынный оссуарий', sprite: '/assets/enemies/boss.png', hp: 900, speed: 0.08, damage: 11, attackRate: 1.8, attackAt: 1, armored: true, xp: 1.2 },
   } satisfies Record<EnemyKind, {
     name: string;
     sprite: string;
@@ -127,48 +258,41 @@ export const GAME_CONFIG = {
     speed: number;
     damage: number;
     attackRate: number;
+    attackAt: number;
+    armored: boolean;
     xp: number;
   }>,
   combat: {
-    waveHealthScale: 0.07,
-    outOfArcMultiplier: 0.5,
-    sectionFalloff: 0.72,
-    soulRangeScale: 0.32,
+    waveHealthScale: 0.095,
+    sectionFalloff: 0.82,
+    soulRangeScale: 0.34,
     echoDamageMultiplier: 0.65,
     aimFarProgress: 0.65,
     aimFarDamageBonus: 0.75,
     pursuitSpeedReductionMax: 0.32,
   },
   progression: {
-    initialXpMax: 105,
-    xpGrowth: 1.18,
-    routeXpPerMeter: 0.017,
+    initialXpMax: 23,
+    xpGrowth: 1.04,
+    passiveXpPerSec: 1,
     perkChoiceCount: 3,
-    perkRows: [
-      ['recipeShrapnel', 'affinityMortarBone', 'powerFang'],
-      ['recipeEcho', 'affinityCoilSoul', 'boostHarpoon'],
-      ['recipeFury', 'affinityHarpoonFang', 'powerSoul'],
-      ['recipeAim', 'boostMortar', 'engineTuning'],
-      ['powerBone', 'boostCoil', 'cargoArmor'],
-      ['powerIchor', 'powerFang', 'powerSoul'],
-    ] as PerkId[][],
     perks: {
       recipeShrapnel: { name: 'ОТКРЫТЬ: ШКВАЛ', tag: 'РЕЦЕПТ', icon: '✦', description: 'КОСТЬ + ИХОР → ЕЩЁ +2 ЦЕЛИ' },
       recipeEcho: { name: 'ОТКРЫТЬ: ЭХО', tag: 'РЕЦЕПТ', icon: '◎', description: 'КОСТЬ + ДУША → ПОВТОР ПО ЦЕЛИ' },
       recipeFury: { name: 'ОТКРЫТЬ: ЯРОСТЬ', tag: 'РЕЦЕПТ', icon: 'ϟ', description: 'КЛЫК + ИХОР → ЕЩЁ +50% СКОРОСТИ' },
       recipeAim: { name: 'ОТКРЫТЬ: ПРИЦЕЛ', tag: 'РЕЦЕПТ', icon: '◉', description: 'КЛЫК + ДУША → +75% УРОНА ВДАЛИ' },
-      affinityMortarBone: { name: 'МОРТИРА ЛЮБИТ КОСТЬ', tag: 'ЛЮБИМОЕ', icon: '★', description: 'ЭФФЕКТ КОСТИ В МОРТИРЕ ×2' },
-      affinityCoilSoul: { name: 'КАТУШКА ЛЮБИТ ДУШУ', tag: 'ЛЮБИМОЕ', icon: '★', description: 'ЭФФЕКТ ДУШИ В КАТУШКЕ ×2' },
-      affinityHarpoonFang: { name: 'ГАРПУН ЛЮБИТ КЛЫК', tag: 'ЛЮБИМОЕ', icon: '★', description: 'ЭФФЕКТ КЛЫКА В ГАРПУНЕ ×2' },
-      powerBone: { name: 'КОСТЬ СИЛЬНЕЕ', tag: 'ТРОФЕЙ', icon: '✦', description: 'КОСТЬ ДАЁТ ЕЩЁ +1 ЦЕЛЬ' },
-      powerFang: { name: 'КЛЫК СИЛЬНЕЕ', tag: 'ТРОФЕЙ', icon: '◆', description: 'КЛЫК ДАЁТ ЕЩЁ +20% УРОНА' },
-      powerIchor: { name: 'ИХОР СИЛЬНЕЕ', tag: 'ТРОФЕЙ', icon: 'ϟ', description: 'ИХОР ДАЁТ ЕЩЁ +20% СКОРОСТИ' },
-      powerSoul: { name: 'ДУША СИЛЬНЕЕ', tag: 'ТРОФЕЙ', icon: '◎', description: 'ДУША ДАЁТ ЕЩЁ +20% ДАЛЬНОСТИ' },
-      boostMortar: { name: 'УСИЛИТЬ МОРТИРУ', tag: 'ВАГОН', icon: '✹', description: 'УРОН МОРТИРЫ +30%' },
-      boostCoil: { name: 'УСИЛИТЬ КАТУШКУ', tag: 'ВАГОН', icon: 'ϟ', description: 'УРОН КАТУШКИ +30%' },
-      boostHarpoon: { name: 'УСИЛИТЬ ГАРПУН', tag: 'ВАГОН', icon: '⌁', description: 'УРОН ГАРПУНА +30%' },
+      affinityMortarBone: { name: 'ЛЮБИМАЯ КОСТЬ', tag: 'СПЕЦИАЛИЗАЦИЯ', icon: '★', description: 'ЭФФЕКТ КОСТИ В МОРТИРЕ ×2' },
+      affinityCoilSoul: { name: 'ПРОВОДНИК КАТУШКИ', tag: 'СПЕЦИАЛИЗАЦИЯ', icon: '★', description: 'ЭФФЕКТ ДУШИ В КАТУШКЕ ×2' },
+      affinityHarpoonFang: { name: 'ЛЮБИМЫЙ КЛЫК', tag: 'СПЕЦИАЛИЗАЦИЯ', icon: '★', description: 'ЭФФЕКТ КЛЫКА В ГАРПУНЕ ×2' },
+      powerBone: { name: 'КРЕПКАЯ КОСТЬ', tag: 'ОСТАНОК', icon: '✦', description: 'КОСТЬ ДАЁТ ЕЩЁ +1 ЦЕЛЬ' },
+      powerFang: { name: 'ОСТРЫЙ КЛЫК', tag: 'ОСТАНОК', icon: '◆', description: 'КЛЫК ДАЁТ ЕЩЁ +20% УРОНА' },
+      powerIchor: { name: 'ЖИВОЙ ИХОР', tag: 'ОСТАНОК', icon: 'ϟ', description: 'ИХОР ДАЁТ ЕЩЁ +20% СКОРОСТИ' },
+      powerSoul: { name: 'ЁМКАЯ ДУША', tag: 'ОСТАНОК', icon: '◎', description: 'ДУША ДАЁТ ЕЩЁ +20% ДАЛЬНОСТИ' },
+      boostMortar: { name: 'ТЯЖЁЛАЯ МОРТИРА', tag: 'ВАГОН', icon: '✹', description: 'УРОН МОРТИРЫ +30%' },
+      boostCoil: { name: 'ЗЛАЯ КАТУШКА', tag: 'ВАГОН', icon: 'ϟ', description: 'УРОН КАТУШКИ +30%' },
+      boostHarpoon: { name: 'КРЮК ПАЛАЧА', tag: 'ВАГОН', icon: '⌁', description: 'УРОН ГАРПУНА +30%' },
       cargoArmor: { name: 'УКРЕПИТЬ ГРУЗ', tag: 'ЗАЩИТА', icon: '▰', description: 'ВЕСЬ УРОН ГРУЗУ −20%' },
-      engineTuning: { name: 'УСИЛИТЬ ТОПЛИВО', tag: 'ДВИГАТЕЛЬ', icon: '♨', description: 'ТЯГА ЛЮБОГО ТОПЛИВА +20%' },
+      engineTuning: { name: 'УСИЛИТЬ ТОПКУ', tag: 'ДВИГАТЕЛЬ', icon: '♨', description: 'ТЯГА ЛЮБОГО ТОПЛИВА +20%' },
     } satisfies Record<PerkId, { name: string; tag: string; icon: string; description: string }>,
   },
   recipes: {
@@ -188,61 +312,61 @@ export const GAME_CONFIG = {
   },
   routeWaves: [
     {
-      name: 'Пыльные гончие', start: 520, end: 1120, direction: 'rear', focus: 'rear', trophy: 'bone', spawnEverySec: 4.8,
+      name: 'Пыльные гончие', start: 620, end: 1320, direction: 'rear', focus: 'rear', spawnEverySec: 4.2,
       groups: [
-        { kind: 'hound', count: 3, target: 'rear', trophy: 'bone', carrier: true },
-        { kind: 'hound', count: 2, target: 'middle', trophy: 'bone' },
+        { kind: 'hound', count: 3, target: 'rear', carrier: true },
+        { kind: 'hound', count: 2, target: 'middle' },
       ],
     },
     {
-      name: 'Крылья справа', start: 1300, end: 1920, direction: 'right', focus: 'head', trophy: 'soul', spawnEverySec: 5.1,
+      name: 'Крылатая стая', start: 1560, end: 2440, direction: 'right', focus: 'head', spawnEverySec: 4.5,
       groups: [
-        { kind: 'flyer', count: 3, target: 'head', trophy: 'soul', carrier: true },
-        { kind: 'hound', count: 2, target: 'middle', trophy: 'fang' },
+        { kind: 'flyer', count: 4, target: 'head', carrier: true },
+        { kind: 'hound', count: 3, target: 'middle' },
       ],
     },
     {
-      name: 'Крюки слева', start: 2140, end: 2780, direction: 'left', focus: 'rear', trophy: 'ichor', spawnEverySec: 5,
+      name: 'Крюки на борту', start: 2700, end: 3320, direction: 'left', focus: 'rear', spawnEverySec: 4,
       groups: [
-        { kind: 'boarder', count: 2, target: 'rear', trophy: 'ichor', carrier: true },
-        { kind: 'hound', count: 3, target: 'middle', trophy: 'fang' },
+        { kind: 'boarder', count: 2, target: 'rear', carrier: true },
+        { kind: 'hound', count: 3, target: 'middle' },
       ],
     },
     {
-      name: 'Фронтальный заслон', start: 3180, end: 3820, direction: 'front', focus: 'locomotive', trophy: 'bone', spawnEverySec: 6.2,
+      name: 'Долгая погоня', start: 3570, end: 4860, direction: 'rear', focus: 'rear', spawnEverySec: 4.7,
       groups: [
-        { kind: 'blockade', count: 1, target: 'locomotive', trophy: 'bone', carrier: true },
-        { kind: 'flyer', count: 3, target: 'head', trophy: 'soul' },
+        { kind: 'blockade', count: 1, target: 'rear', carrier: true },
+        { kind: 'hound', count: 4, target: 'middle' },
       ],
     },
     {
-      name: 'Налёт справа', start: 4070, end: 4690, direction: 'right', focus: 'middle', trophy: 'fang', spawnEverySec: 4.8,
+      name: 'Быстрый налёт', start: 5060, end: 5620, direction: 'right', focus: 'middle', spawnEverySec: 3.6,
       groups: [
-        { kind: 'boarder', count: 3, target: 'middle', trophy: 'fang', carrier: true },
-        { kind: 'hound', count: 2, target: 'rear', trophy: 'bone' },
+        { kind: 'boarder', count: 3, target: 'middle', carrier: true },
+        { kind: 'flyer', count: 3, target: 'head' },
       ],
     },
     {
-      name: 'Пустынный оссуарий', start: 4920, end: 5790, direction: 'left', focus: 'middle', trophy: 'soul', spawnEverySec: 6.5,
+      name: 'Пустынный оссуарий', start: 5960, end: 7540, direction: 'left', focus: 'middle', spawnEverySec: 5.4,
       groups: [
-        { kind: 'boss', count: 1, target: 'middle', trophy: 'soul', carrier: true },
-        { kind: 'flyer', count: 3, target: 'head', trophy: 'soul' },
-        { kind: 'hound', count: 3, target: 'rear', trophy: 'fang' },
+        { kind: 'boss', count: 1, target: 'middle', carrier: true },
+        { kind: 'flyer', count: 4, target: 'head' },
+        { kind: 'hound', count: 4, target: 'rear' },
       ],
     },
     {
-      name: 'Разбитый мост', start: 6040, end: 6630, direction: 'front', focus: 'locomotive', trophy: 'ichor', spawnEverySec: 5.8,
+      name: 'Зубы пустоши', start: 7880, end: 8760, direction: 'rear', focus: 'rear', spawnEverySec: 4.3,
       groups: [
-        { kind: 'blockade', count: 1, target: 'locomotive', trophy: 'ichor', carrier: true },
-        { kind: 'boarder', count: 2, target: 'head', trophy: 'fang' },
+        { kind: 'blockade', count: 1, target: 'rear', carrier: true },
+        { kind: 'boarder', count: 3, target: 'middle' },
       ],
     },
     {
-      name: 'Последняя погоня', start: 6740, end: 7540, direction: 'rear', focus: 'rear', trophy: 'fang', spawnEverySec: 4.2,
+      name: 'Последняя охота', start: 9100, end: 10920, direction: 'right', focus: 'head', spawnEverySec: 3.9,
       groups: [
-        { kind: 'hound', count: 4, target: 'rear', trophy: 'fang', carrier: true },
-        { kind: 'boarder', count: 2, target: 'middle', trophy: 'ichor' },
-        { kind: 'flyer', count: 3, target: 'head', trophy: 'soul' },
+        { kind: 'hound', count: 5, target: 'rear', carrier: true },
+        { kind: 'boarder', count: 3, target: 'middle' },
+        { kind: 'flyer', count: 4, target: 'head' },
       ],
     },
   ] satisfies RouteWave[],

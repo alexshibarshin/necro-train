@@ -2,9 +2,10 @@ export type TrophyId = 'bone' | 'fang' | 'ichor' | 'soul';
 export type WagonId = 'mortar' | 'coil' | 'harpoon';
 export type SectionId = 'locomotive' | WagonId;
 export type EnemyKind = 'hound' | 'flyer' | 'boarder' | 'blockade' | 'boss';
-export type Direction = 'left' | 'right' | 'front' | 'rear';
+export type Direction = 'left' | 'right' | 'rear';
 export type TargetPosition = 'locomotive' | 'head' | 'middle' | 'rear';
 export type RecipeId = 'shrapnel' | 'echo' | 'fury' | 'aim';
+export type StageVariantId = 'flanks' | 'pursuit' | 'heavy';
 export type PerkId =
   | 'recipeShrapnel' | 'recipeEcho' | 'recipeFury' | 'recipeAim'
   | 'affinityMortarBone' | 'affinityCoilSoul' | 'affinityHarpoonFang'
@@ -33,6 +34,9 @@ export interface WagonState extends SectionState {
   slots: (TimedTrophy | null)[];
   cooldown: number;
   flash: number;
+  aimAngle: number;
+  targetAngle: number;
+  idleTime: number;
 }
 
 export interface EnemyState {
@@ -43,17 +47,18 @@ export interface EnemyState {
   hp: number;
   maxHp: number;
   progress: number;
+  spawnOffset: number;
   attackCooldown: number;
   attached: boolean;
   carrier: boolean;
-  trophy: TrophyId;
+  trophy: TrophyId | null;
   wave: number;
   hit: number;
 }
 
 export interface CombatFx {
   uid: number;
-  kind: 'mortar' | 'coil' | 'harpoon' | 'drop' | 'impact' | 'cargo';
+  kind: 'coil' | 'mortarBlast' | 'harpoonImpact' | 'drop' | 'impact' | 'cargo' | 'muzzle';
   x: number;
   y: number;
   fromX?: number;
@@ -63,10 +68,30 @@ export interface CombatFx {
   remaining: number;
 }
 
+export interface ProjectileState {
+  uid: number;
+  kind: 'mortar' | 'harpoon';
+  source: WagonId;
+  targetUid: number;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  remaining: number;
+  duration: number;
+  damage: number;
+  splashRadius: number;
+  label?: string;
+}
+
 export interface GameState {
   phase: GamePhase;
   previousPhase: GamePhase;
   order: WagonId[];
+  seed: number;
+  stageVariant: StageVariantId;
+  routeWaves: RouteWave[];
+  supplies: SupplyEvent[];
   distance: number;
   totalDistance: number;
   elapsed: number;
@@ -77,15 +102,17 @@ export interface GameState {
   wagons: WagonState[];
   fuels: (FuelState | null)[];
   storage: (TrophyId | null)[];
+  trophyBag: TrophyId[];
+  trophyBagCycle: number;
   selectedStorage: number | null;
   overflow: { id: TrophyId; remaining: number } | null;
-  fragments: Record<TrophyId, number>;
   enemies: EnemyState[];
   waveSpawnTimers: Record<string, number>;
   wavePulses: Record<string, number>;
   activatedWaves: string[];
   claimedSupplies: number[];
   effects: CombatFx[];
+  projectiles: ProjectileState[];
   xp: number;
   xpMax: number;
   level: number;
@@ -106,7 +133,6 @@ export interface WaveGroup {
   kind: EnemyKind;
   count: number;
   target: TargetPosition;
-  trophy: TrophyId;
   carrier?: boolean;
 }
 
@@ -116,7 +142,6 @@ export interface RouteWave {
   end: number;
   direction: Direction;
   focus: TargetPosition;
-  trophy: TrophyId;
   spawnEverySec: number;
   groups: WaveGroup[];
 }

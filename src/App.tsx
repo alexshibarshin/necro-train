@@ -10,14 +10,26 @@ import {
   enemyPosition,
   placeSelected,
   previewPlacement,
+  projectilePosition,
   relevantThreat,
   selectTrophy,
   speedZone,
   startGame,
   stepGame,
   togglePause,
+  wagonReadout,
 } from './game/engine';
-import type { CombatFx, EnemyState, GameState, PerkId, SectionId, TrophyId, WagonId, WagonState } from './game/types';
+import type {
+  CombatFx,
+  EnemyState,
+  GameState,
+  PerkId,
+  ProjectileState,
+  SectionId,
+  TrophyId,
+  WagonId,
+  WagonState,
+} from './game/types';
 
 declare global {
   interface Window {
@@ -51,7 +63,10 @@ function Slot({
   if (!item && previewId) {
     const trophy = GAME_CONFIG.trophies.definitions[previewId];
     return (
-      <span className={`mechanic-slot mechanic-slot--preview ${fuel ? 'mechanic-slot--fuel' : ''}`} style={{ '--slot-color': trophy.color } as React.CSSProperties}>
+      <span
+        className={`mechanic-slot mechanic-slot--preview ${fuel ? 'mechanic-slot--fuel' : ''}`}
+        style={{ '--slot-color': trophy.color } as React.CSSProperties}
+      >
         <TrophyArt id={previewId} />
       </span>
     );
@@ -72,40 +87,48 @@ function Slot({
 function CargoBar({ game }: { game: GameState }) {
   return (
     <div className={`cargo-bar ${game.cargo < 35 ? 'cargo-bar--danger' : ''}`}>
-      <span className="cargo-icon">▰</span>
-      <div><small>СОХРАННОСТЬ ГРУЗА</small><i><em style={{ width: pct(game.cargo, game.maxCargo) }} /></i></div>
+      <span>▰</span>
+      <div><small>ГРУЗ</small><i><em style={{ width: pct(game.cargo, game.maxCargo) }} /></i></div>
       <b>{Math.ceil(game.cargo)}%</b>
     </div>
   );
 }
 
-function Speedometer({ game }: { game: GameState }) {
-  const speedPct = clamp(
-    (game.speed - GAME_CONFIG.train.minSpeed) / (GAME_CONFIG.train.maxSpeed - GAME_CONFIG.train.minSpeed),
-    0,
-    1,
-  );
-  const rotation = -100 + speedPct * 200;
+const SPEED_ARC_START = 200;
+const SPEED_ARC_END = 340;
+
+function speedArcPath(from: number, to: number) {
+  const centerX = 58;
+  const centerY = 57;
+  const radius = 43;
+  const point = (angle: number) => ({
+    x: centerX + Math.cos(angle * Math.PI / 180) * radius,
+    y: centerY + Math.sin(angle * Math.PI / 180) * radius,
+  });
+  const start = point(from);
+  const end = point(to);
+  return `M ${start.x} ${start.y} A ${radius} ${radius} 0 0 1 ${end.x} ${end.y}`;
+}
+
+function SpeedDial({ game }: { game: GameState }) {
+  const min = GAME_CONFIG.train.minSpeed;
+  const max = GAME_CONFIG.train.maxSpeed;
+  const angleFor = (speed: number) => SPEED_ARC_START + clamp((speed - min) / (max - min), 0, 1) * (SPEED_ARC_END - SPEED_ARC_START);
+  const needleAngle = angleFor(game.speed);
   const zone = speedZone(game.speed);
-  const status = zone === 'green'
-    ? 'БЫСТРО И БЕЗОПАСНО'
-    : zone === 'red'
-      ? `ГРУЗ −${GAME_CONFIG.train.overspeedCargoDamagePerSec}/С`
-      : zone === 'fast'
-        ? 'ПОЧТИ КРАСНАЯ'
-        : 'УГРОЗА ДОЛЬШЕ';
 
   return (
-    <div className={`speedometer speedometer--${zone}`}>
-      <div className="speedometer-arc">
-        <span className="speed-tick speed-tick--a">42</span>
-        <span className="speed-tick speed-tick--b">63</span>
-        <span className="speed-tick speed-tick--c">82</span>
-      </div>
-      <i className="speed-needle" style={{ transform: `translateX(-50%) rotate(${rotation}deg)` }} />
-      <div className="speed-hub" />
+    <div className={`speed-dial speed-dial--${zone}`} aria-label={`Скорость ${Math.round(game.speed)} километров в час`}>
+      <svg viewBox="0 0 116 66" aria-hidden="true">
+        <path className="speed-arc speed-arc--low" d={speedArcPath(SPEED_ARC_START, angleFor(GAME_CONFIG.train.greenZone[0]))} />
+        <path className="speed-arc speed-arc--green" d={speedArcPath(angleFor(GAME_CONFIG.train.greenZone[0]), angleFor(GAME_CONFIG.train.greenZone[1]))} />
+        <path className="speed-arc speed-arc--fast" d={speedArcPath(angleFor(GAME_CONFIG.train.greenZone[1]), angleFor(GAME_CONFIG.train.redZone))} />
+        <path className="speed-arc speed-arc--red" d={speedArcPath(angleFor(GAME_CONFIG.train.redZone), SPEED_ARC_END)} />
+        <line className="speed-needle" x1="58" y1="57" x2="96" y2="57" style={{ transform: `rotate(${needleAngle}deg)` }} />
+        <circle className="speed-pin" cx="58" cy="57" r="4" />
+      </svg>
       <b>{Math.round(game.speed)}</b>
-      <small>{status}</small>
+      <small>КМ/Ч</small>
     </div>
   );
 }
@@ -117,19 +140,19 @@ function RouteScale({ game }: { game: GameState }) {
     <aside className="route-scale" aria-label="Карта маршрута">
       <span className="route-finish">⚑</span>
       <div className="route-line"><i style={{ height: `${progress * 100}%` }} /></div>
-      {GAME_CONFIG.routeWaves.map((wave) => {
+      {game.routeWaves.map((wave, index) => {
         const bottom = wave.start / game.totalDistance * 100;
         const height = (wave.end - wave.start) / game.totalDistance * 100;
-        const isActive = active?.name === wave.name;
+        const isActive = active === wave;
         const passed = game.distance > wave.end;
         return (
           <span
-            key={wave.name}
+            key={`${wave.name}-${index}`}
             className={`route-wave ${isActive ? 'route-wave--active' : ''} ${passed ? 'route-wave--passed' : ''}`}
             style={{
               bottom: `${bottom}%`,
               height: `${height}%`,
-              '--event-color': GAME_CONFIG.trophies.definitions[wave.trophy].color,
+              '--event-color': '#e47b55',
             } as React.CSSProperties}
             title={`${wave.name}: ${directionLabel(wave.direction)}`}
           >
@@ -137,39 +160,36 @@ function RouteScale({ game }: { game: GameState }) {
           </span>
         );
       })}
-      {GAME_CONFIG.route.supplies.map((supply, index) => (
+      {game.supplies.map((supply, index) => (
         <span
-          key={`${supply.distance}-${supply.trophy}`}
+          key={`${supply.distance}-${index}`}
           className={`route-supply ${game.claimedSupplies.includes(index) ? 'route-supply--claimed' : ''}`}
           style={{
             bottom: `${supply.distance / game.totalDistance * 100}%`,
             '--event-color': GAME_CONFIG.trophies.definitions[supply.trophy].color,
           } as React.CSSProperties}
-          title={`Тайник: ${GAME_CONFIG.trophies.definitions[supply.trophy].name}`}
+          title={`Снабжение: ${GAME_CONFIG.trophies.definitions[supply.trophy].name}`}
         >
           {GAME_CONFIG.trophies.definitions[supply.trophy].symbol}
         </span>
       ))}
       <div className="route-train" style={{ bottom: `${Math.min(96, progress * 100)}%` }}>♨</div>
-      <small>{Math.max(0, Math.ceil((game.totalDistance - game.distance) / 100) / 10)} КМ</small>
     </aside>
   );
 }
 
-function ThreatBanner({ game }: { game: GameState }) {
+function ThreatIndicator({ game }: { game: GameState }) {
   const wave = relevantThreat(game);
   if (!wave) return null;
   const active = game.distance >= wave.start && game.distance <= wave.end;
   const meters = active ? wave.end - game.distance : wave.start - game.distance;
-  if (!active && meters > 520) return null;
+  if (!active && meters > 650) return null;
+  const enemy = GAME_CONFIG.enemies[wave.groups[0].kind];
   return (
-    <div className={`threat-banner threat-banner--${wave.direction} ${active ? 'threat-banner--active' : ''}`}>
+    <div className={`threat-indicator threat-indicator--${wave.direction} ${active ? 'threat-indicator--active' : ''}`}>
+      <span><img src={enemy.sprite} alt="" /></span>
       <i>{directionSymbol(wave.direction)}</i>
-      <span>
-        <small>{active ? `ВЫЕХАТЬ ЧЕРЕЗ ${Math.ceil(meters)} М` : `АТАКА ЧЕРЕЗ ${Math.ceil(meters)} М`}</small>
-        <b>{wave.name}</b>
-      </span>
-      <em>{active ? 'ОПАСНАЯ ЗОНА' : directionLabel(wave.direction)}</em>
+      <b>{active ? 'АТАКА' : `${Math.max(0, Math.ceil(meters))} М`}</b>
     </div>
   );
 }
@@ -183,21 +203,37 @@ function Enemy({ game, enemy }: { game: GameState; enemy: EnemyState }) {
       style={{ left: `${position.x}%`, top: `${position.y}%`, '--runner-delay': `${-(enemy.uid % 7) * 0.08}s` } as React.CSSProperties}
     >
       <div className="enemy-hp"><i style={{ width: pct(enemy.hp, enemy.maxHp) }} /></div>
-      {enemy.carrier && <span className="carrier"><TrophyArt id={enemy.trophy} /></span>}
+      {enemy.carrier && enemy.trophy && <span className="carrier"><TrophyArt id={enemy.trophy} /></span>}
       <img src={definition.sprite} alt={definition.name} draggable={false} />
     </div>
   );
 }
 
-function CombatEffects({ effects }: { effects: CombatFx[] }) {
-  const shots = effects.filter((effect) => effect.fromX !== undefined && effect.fromY !== undefined);
+function Projectile({ projectile }: { projectile: ProjectileState }) {
+  const position = projectilePosition(projectile);
+  return (
+    <span
+      className={`projectile projectile--${projectile.kind}`}
+      style={{
+        left: `${position.x}%`,
+        top: `${position.y}%`,
+        '--projectile-angle': `${Math.atan2(projectile.toY - projectile.fromY, projectile.toX - projectile.fromX) * 180 / Math.PI}deg`,
+      } as React.CSSProperties}
+    >
+      {projectile.kind === 'mortar' ? '●' : '➤'}
+    </span>
+  );
+}
+
+function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projectiles: ProjectileState[] }) {
+  const arcs = effects.filter((effect) => effect.kind === 'coil' && effect.fromX !== undefined && effect.fromY !== undefined);
   return (
     <>
       <svg className="shot-layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {shots.map((effect) => (
+        {arcs.map((effect) => (
           <line
             key={effect.uid}
-            className={`shot-line shot-line--${effect.kind}`}
+            className="shot-line shot-line--coil"
             x1={effect.fromX}
             y1={effect.fromY}
             x2={effect.x}
@@ -206,13 +242,24 @@ function CombatEffects({ effects }: { effects: CombatFx[] }) {
           />
         ))}
       </svg>
+      {projectiles.map((projectile) => <Projectile key={projectile.uid} projectile={projectile} />)}
       {effects.map((effect) => (
         <span
           key={effect.uid}
           className={`combat-fx combat-fx--${effect.kind}`}
           style={{ left: `${effect.x}%`, top: `${effect.y}%`, '--fx-color': effect.color } as React.CSSProperties}
         >
-          {effect.kind === 'drop' ? effect.label : effect.kind === 'coil' ? 'ϟ' : effect.kind === 'mortar' ? '✹' : effect.kind === 'harpoon' ? '⌁' : '✦'}
+          {effect.kind === 'drop'
+            ? effect.label
+            : effect.kind === 'coil'
+              ? 'ϟ'
+              : effect.kind === 'mortarBlast'
+                ? <>{Array.from({ length: 8 }, (_, index) => <i key={index} style={{ '--spark-index': index } as React.CSSProperties} />)}<em>✹</em></>
+                : effect.kind === 'harpoonImpact'
+                  ? '⌁'
+                  : effect.kind === 'muzzle'
+                    ? '✦'
+                    : '✦'}
           {effect.label && effect.kind !== 'drop' && <b>{effect.label}</b>}
         </span>
       ))}
@@ -223,38 +270,65 @@ function CombatEffects({ effects }: { effects: CombatFx[] }) {
 function TrainSection({
   game,
   id,
-  tagSide,
+  inspected,
   onTarget,
+  onInspect,
 }: {
   game: GameState;
   id: SectionId;
-  tagSide: 'left' | 'right';
+  inspected: boolean;
   onTarget: (id: SectionId) => void;
+  onInspect: (id: WagonId) => void;
 }) {
   const isLoco = id === 'locomotive';
   const data = isLoco ? game.locomotive : game.wagons.find((wagon) => wagon.id === id)!;
+  const wagon = isLoco ? null : data as WagonState;
   const definition = isLoco ? null : GAME_CONFIG.wagons[id];
   const asset = isLoco ? GAME_CONFIG.assets.locomotive : definition!.sprite;
-  const slots = isLoco ? game.fuels : (data as WagonState).slots;
+  const slots = isLoco ? game.fuels : wagon!.slots;
   const selectedId = game.selectedStorage === null ? null : game.storage[game.selectedStorage];
   const preview = selectedId ? previewPlacement(game, selectedId, id) : null;
   const emptyIndex = slots.indexOf(null);
-  const recipe = isLoco ? null : activeRecipe(game, data as WagonState);
-  const profile = isLoco
-    ? '♨ 2 ТОПКИ'
-    : definition!.directions.map((direction) => directionSymbol(direction)).join(' ');
+  const recipe = isLoco ? null : activeRecipe(game, wagon!);
+  const readout = wagon ? wagonReadout(game, wagon) : null;
+  const sectorHalfRadians = readout ? readout.arc / 2 * Math.PI / 180 : 0;
+  const sectorArcX = Math.cos(sectorHalfRadians) * 100;
+  const sectorArcY = Math.sin(sectorHalfRadians) * 100;
+  const sectorPath = `M 0 0 L ${sectorArcX} ${-sectorArcY} A 100 100 0 0 1 ${sectorArcX} ${sectorArcY} Z`;
+
+  const activate = () => {
+    if (preview?.canAccept) onTarget(id);
+    else if (!selectedId && !isLoco) onInspect(id as WagonId);
+  };
 
   return (
     <button
-      className={`train-section train-section--${id} ${data.hit > 0 ? 'train-section--hit' : ''} ${preview?.canAccept ? `train-section--target train-section--target-${preview.kind}` : ''} ${preview && !preview.canAccept ? 'train-section--blocked' : ''}`}
-      onClick={() => preview?.canAccept && onTarget(id)}
+      className={`train-section train-section--${id} ${data.hit > 0 ? 'train-section--hit' : ''} ${preview?.canAccept ? `train-section--target train-section--target-${preview.kind}` : ''} ${preview && !preview.canAccept ? 'train-section--blocked' : ''} ${inspected ? 'train-section--inspected' : ''}`}
+      onClick={activate}
       onDragOver={(event) => { if (preview?.canAccept) event.preventDefault(); }}
       onDrop={(event) => { event.preventDefault(); if (preview?.canAccept) onTarget(id); }}
       aria-label={`${isLoco ? 'Локомотив' : definition!.name}${preview ? `: ${preview.result}, ${preview.detail}` : ''}`}
     >
+      {wagon && readout && (
+        <svg
+          className="range-overlay"
+          viewBox={`0 ${-sectorArcY} 100 ${sectorArcY * 2}`}
+          preserveAspectRatio="none"
+          style={{
+            '--aim-angle': `${wagon.aimAngle}deg`,
+            '--range-size': `calc(min(100vw, 430px) * ${readout.range / 100})`,
+            '--sector-height': `calc(min(100vw, 430px) * ${readout.range / 100 * 2 * Math.sin(sectorHalfRadians)})`,
+          } as React.CSSProperties}
+          aria-hidden="true"
+        >
+          <path d={sectorPath} />
+        </svg>
+      )}
       <img className="train-sprite" src={asset} alt="" draggable={false} />
       <span className="section-name">{isLoco ? 'ЛОКОМОТИВ' : definition!.short}</span>
-      <span className="section-profile">{profile}</span>
+      {!isLoco && (
+        <span className="aim-indicator" style={{ '--aim-angle': `${wagon!.aimAngle}deg` } as React.CSSProperties}><i /></span>
+      )}
       <span className="section-slots">
         {slots.map((slot, slotIndex) => (
           <Slot
@@ -266,26 +340,55 @@ function TrainSection({
         ))}
       </span>
       {recipe && <span className="recipe-badge"><i>✦</i><b>{recipe.name}</b></span>}
-      {preview && (
-        <span className={`placement-tag placement-tag--${preview.kind} placement-tag--${tagSide}`}>
-          <small>{preview.kicker}</small>
-          <b>{preview.result}</b>
-          <em>{preview.detail}</em>
-        </span>
-      )}
     </button>
   );
 }
 
+function PlacementPreviewLayer({ game, side }: { game: GameState; side: 'left' | 'right' }) {
+  const selected = game.selectedStorage === null ? null : game.storage[game.selectedStorage];
+  if (!selected) return null;
+  const sections: SectionId[] = ['locomotive', ...game.order];
+  const positions = [19.125, 37.375, 55.625, 73.875];
+
+  return (
+    <div className="placement-preview-layer" aria-hidden="true">
+      {sections.map((id, index) => {
+        const preview = previewPlacement(game, selected, id);
+        return (
+          <span
+            key={id}
+            className={`placement-tag placement-tag--${preview.kind} placement-tag--side-${side}`}
+            style={{ top: `${positions[index]}%` }}
+          >
+            <small>{preview.kicker}</small>
+            <b>{preview.result}</b>
+            <em>{preview.detail}</em>
+            {preview.bonuses.map((bonus) => (
+              <i key={bonus.tone} className={`placement-bonus placement-bonus--${bonus.tone}`}>
+                <strong>{bonus.title}</strong>
+                <span>{bonus.detail}</span>
+              </i>
+            ))}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function RecipeLedger({ game }: { game: GameState }) {
-  if (!game.unlockedRecipes.length) return <span className="recipe-empty">РЕЦЕПТЫ ОТКРОЮТСЯ ЧЕРЕЗ ПЕРКИ</span>;
+  if (!game.unlockedRecipes.length) return <span className="recipe-empty">РЕЦЕПТЫ: 0</span>;
   return (
     <div className="recipe-ledger">
       {game.unlockedRecipes.map((id) => {
         const recipe = GAME_CONFIG.recipes.definitions[id];
         return (
           <span key={id} title={`${recipe.name}: ${recipe.effect}`}>
-            {recipe.pair.map((trophyId) => <i key={trophyId} style={{ '--chip-color': GAME_CONFIG.trophies.definitions[trophyId].color } as React.CSSProperties}>{GAME_CONFIG.trophies.definitions[trophyId].symbol}</i>)}
+            {recipe.pair.map((trophyId) => (
+              <i key={trophyId} style={{ '--chip-color': GAME_CONFIG.trophies.definitions[trophyId].color } as React.CSSProperties}>
+                {GAME_CONFIG.trophies.definitions[trophyId].symbol}
+              </i>
+            ))}
             <b>{recipe.name}</b>
           </span>
         );
@@ -308,11 +411,10 @@ function SelectionDrawer({
     <aside className="selection-drawer" style={{ '--inspector-color': trophy.color } as React.CSSProperties}>
       <div className="selection-item">
         <span className="selection-item__art"><TrophyArt id={id} /></span>
-        <span><small>ВЫБРАН ТРОФЕЙ</small><h2>{trophy.name}</h2><b>{trophy.effect}</b></span>
+        <span><small>ТРОФЕЙ</small><h2>{trophy.name}</h2><b>{trophy.effect}</b></span>
         <button onClick={() => setGame((current) => ({ ...current, selectedStorage: null }))} aria-label="Отменить выбор">×</button>
       </div>
-      <RecipeLedger game={game} />
-      <p>ТАПНИТЕ ПОДСВЕЧЕННУЮ СЕКЦИЮ · ВРЕМЯ ЗАМЕДЛЕНО</p>
+      <p>{trophy.origin}</p>
     </aside>
   );
 }
@@ -323,14 +425,8 @@ function TrophyStorage({ game, setGame }: { game: GameState; setGame: React.Disp
   return (
     <section className={`storage ${game.overflow ? 'storage--overflow' : ''}`}>
       <header className="storage-header">
-        <span><b>ТРОФЕИ</b><RecipeLedger game={game} /></span>
-        <div className="fragment-row">
-          {GAME_CONFIG.trophies.order.map((id) => (
-            <i key={id} style={{ '--fragment-color': GAME_CONFIG.trophies.definitions[id].color } as React.CSSProperties}>
-              {GAME_CONFIG.trophies.definitions[id].symbol} {game.fragments[id]}/{GAME_CONFIG.trophies.fragmentThreshold}
-            </i>
-          ))}
-        </div>
+        <span><b>ТРОФЕИ</b><small>ТАП → ВАГОН ИЛИ ТОПКА</small></span>
+        <RecipeLedger game={game} />
       </header>
       {game.overflow && (
         <div className="overflow-card">
@@ -353,7 +449,7 @@ function TrophyStorage({ game, setGame }: { game: GameState; setGame: React.Disp
             {id ? (
               <>
                 <TrophyArt id={id} />
-                <small>{GAME_CONFIG.trophies.definitions[id].effect}</small>
+                <small>{GAME_CONFIG.trophies.definitions[id].short}</small>
               </>
             ) : <span>+</span>}
           </button>
@@ -363,34 +459,93 @@ function TrophyStorage({ game, setGame }: { game: GameState; setGame: React.Disp
   );
 }
 
+function StarConditions({ compact = false }: { compact?: boolean }) {
+  const conditions = [
+    { icon: '⚑', title: 'ФИНИШ', detail: 'ДОЕХАТЬ' },
+    { icon: '▰', title: 'ГРУЗ', detail: `${GAME_CONFIG.meta.cargoStarThreshold}%+` },
+    { icon: '◷', title: 'ВРЕМЯ', detail: `ДО ${formatTime(GAME_CONFIG.meta.targetTimeSec)}` },
+  ];
+  return (
+    <div className={`star-conditions ${compact ? 'star-conditions--compact' : ''}`}>
+      {conditions.map((condition) => (
+        <span key={condition.title}><i>★</i><b>{condition.title}</b><small>{condition.icon} {condition.detail}</small></span>
+      ))}
+    </div>
+  );
+}
+
 function Briefing({ game, setGame }: { game: GameState; setGame: React.Dispatch<React.SetStateAction<GameState>> }) {
-  const move = (index: number) => {
-    if (index <= 0) return;
+  const variant = GAME_CONFIG.stageVariants[game.stageVariant];
+  const [infoWagon, setInfoWagon] = useState<WagonId | null>(null);
+  const positions = ['ГОЛОВА', 'ЦЕНТР', 'ХВОСТ'];
+  const move = (index: number, direction: -1 | 1) => {
+    const next = index + direction;
+    if (next < 0 || next >= game.order.length) return;
     const order = [...game.order];
-    [order[index - 1], order[index]] = [order[index], order[index - 1]];
-    setGame(createInitialGame(order));
+    [order[index], order[next]] = [order[next], order[index]];
+    setGame(createInitialGame(order, game.seed));
   };
+
   return (
     <div className="modal briefing">
       <div className="brand"><small>THE</small><h1>NECRO <b>TRAIN</b></h1><span>ARMORED AFTERLIFE EXPRESS</span></div>
-      <div className="briefing-hero"><div className="sun-disc" /><img src={GAME_CONFIG.assets.locomotive} alt="Некропоезд" /></div>
-      <div className="mission-card">
+      <section className="mission-card">
         <small>МАРШРУТ 01 · {GAME_CONFIG.meta.chapter}</small>
         <h2>{GAME_CONFIG.meta.routeName}</h2>
-        <p>Довезите груз. Зелёная скорость сокращает угрозы. Красная — ещё быстрее, но повреждает груз.</p>
-        <div className="briefing-goals"><span>▰ <b>ГРУЗ</b><small>70% ДЛЯ ЗВЕЗДЫ</small></span><span>◷ <b>ВРЕМЯ</b><small>{formatTime(GAME_CONFIG.meta.targetTimeSec)} ДЛЯ ЗВЕЗДЫ</small></span></div>
-      </div>
-      <div className="formation-picker">
-        <small>ПОРЯДОК СОСТАВА · ПОДНИМИТЕ ВАГОН СТРЕЛКОЙ</small>
-        {game.order.map((id, index) => (
-          <button key={id} onClick={() => move(index)}>
-            <img src={GAME_CONFIG.wagons[id].sprite} alt="" />
-            <span><b>{index + 1}. {GAME_CONFIG.wagons[id].short}</b><i>{GAME_CONFIG.wagons[id].role} · {GAME_CONFIG.wagons[id].directions.map(directionSymbol).join(' ')}</i></span>
-            {index > 0 && <strong>↑</strong>}
-          </button>
-        ))}
-      </div>
+        <StarConditions />
+      </section>
+      <section className="route-intel">
+        <header><span>РАЗВЕДДАННЫЕ РЕЙСА</span><b>{variant.name}</b></header>
+        <strong>{variant.intel}</strong>
+        <p>{variant.description}</p>
+      </section>
+      <section className="formation-picker">
+        <header><b>ПОРЯДОК СОСТАВА</b><small>Первый защищает голову, третий — хвост</small></header>
+        {game.order.map((id, index) => {
+          const wagon = GAME_CONFIG.wagons[id];
+          return (
+            <article key={id}>
+              <button className="formation-info" onClick={() => setInfoWagon(id)} aria-label={`Подробнее: ${wagon.name}`}>
+                <small>{index + 1} · {positions[index]}</small>
+                <img src={wagon.sprite} alt="" />
+                <span><b>{wagon.short}</b><em>{wagon.pattern.split(' · ')[0]}</em></span>
+                <i>ⓘ</i>
+              </button>
+              <div>
+                <button onClick={() => move(index, -1)} disabled={index === 0} aria-label="Поднять вагон">↑</button>
+                <button onClick={() => move(index, 1)} disabled={index === game.order.length - 1} aria-label="Опустить вагон">↓</button>
+              </div>
+            </article>
+          );
+        })}
+      </section>
       <button className="primary-button" onClick={() => setGame(startGame)}><span>НАЧАТЬ РЕЙС</span><b>▶</b></button>
+      {infoWagon && (
+        <BriefingWagonTooltip game={game} id={infoWagon} onClose={() => setInfoWagon(null)} />
+      )}
+    </div>
+  );
+}
+
+function BriefingWagonTooltip({ game, id, onClose }: { game: GameState; id: WagonId; onClose: () => void }) {
+  const wagon = game.wagons.find((candidate) => candidate.id === id)!;
+  const definition = GAME_CONFIG.wagons[id];
+  const readout = wagonReadout(game, wagon);
+  const favorite = GAME_CONFIG.trophies.definitions[definition.favorite];
+  return (
+    <div className="briefing-tooltip-backdrop" onClick={onClose}>
+      <aside className="briefing-wagon-tooltip" onClick={(event) => event.stopPropagation()} style={{ '--wagon-color': definition.color } as React.CSSProperties}>
+        <button onClick={onClose} aria-label="Закрыть">×</button>
+        <header><img src={definition.sprite} alt="" /><span><small>{definition.role}</small><b>{definition.name}</b><p>{definition.summary}</p></span></header>
+        <strong>{definition.pattern}</strong>
+        <div className="wagon-stats">
+          <span><small>УРОН</small><b>{readout.damage}</b></span>
+          <span><small>ВЫСТРЕЛ</small><b>{readout.rate} С</b></span>
+          <span><small>ДАЛЬНОСТЬ</small><b>{readout.range}</b></span>
+          <span><small>ПОВОРОТ</small><b>{readout.turn}°/С</b></span>
+        </div>
+        <footer>★ {favorite.name}: <b>{favorite.effect} ×2</b></footer>
+      </aside>
     </div>
   );
 }
@@ -399,8 +554,8 @@ function PerkModal({ game, setGame }: { game: GameState; setGame: React.Dispatch
   return (
     <div className="modal decision-modal">
       <div className="decision-emblem">✦<small>УРОВЕНЬ {game.level + 1}</small></div>
-      <h2>Выберите одно усиление</h2>
-      <p>Бой полностью остановлен.</p>
+      <h2>Выберите усиление</h2>
+      <p>{GAME_CONFIG.stageVariants[game.stageVariant].name} · бой остановлен</p>
       <div className="perk-list">
         {game.perkChoices.map((id: PerkId) => {
           const perk = GAME_CONFIG.progression.perks[id];
@@ -429,7 +584,7 @@ function PauseModal({ game, setGame }: { game: GameState; setGame: React.Dispatc
           <button key={speed} className={game.debugSpeed === speed ? 'active' : ''} onClick={() => setGame((current) => ({ ...current, debugSpeed: speed }))}>×{speed}</button>
         ))}
       </div>
-      <button className="secondary-button" onClick={() => setGame(createInitialGame(game.order))}>↻ НАЧАТЬ ЗАНОВО</button>
+      <button className="secondary-button" onClick={() => setGame(createInitialGame(game.order))}>↻ НОВЫЙ ВАРИАНТ</button>
     </div>
   );
 }
@@ -438,81 +593,136 @@ function EndModal({ game, setGame }: { game: GameState; setGame: React.Dispatch<
   const victory = game.phase === 'victory';
   const cargoStar = game.cargo >= GAME_CONFIG.meta.cargoStarThreshold;
   const timeStar = game.elapsed <= GAME_CONFIG.meta.targetTimeSec;
-  const stars = victory ? 1 + Number(cargoStar) + Number(timeStar) : 0;
+  const earned = [victory, victory && cargoStar, victory && timeStar];
   return (
     <div className={`modal end-modal ${victory ? 'end-modal--victory' : ''}`}>
       <div className="end-skull">{victory ? '⚑' : '☠'}</div>
       <small>{victory ? 'СТАНЦИЯ ДОСТИГНУТА' : 'ГРУЗ УНИЧТОЖЕН'}</small>
       <h2>{victory ? 'Рейс завершён' : 'Пустошь победила'}</h2>
-      <div className="stars">{[0, 1, 2].map((index) => <span key={index} className={index < stars ? 'on' : ''}>★</span>)}</div>
+      <div className="result-stars">
+        {['ФИНИШ', `ГРУЗ ${GAME_CONFIG.meta.cargoStarThreshold}%+`, `ВРЕМЯ ${formatTime(GAME_CONFIG.meta.targetTimeSec)}`].map((label, index) => (
+          <span key={label} className={earned[index] ? 'on' : ''}><i>★</i><b>{label}</b></span>
+        ))}
+      </div>
       <div className="result-grid">
         <span><b>{formatTime(game.elapsed)}</b>время</span>
         <span><b>{Math.ceil(game.cargo)}%</b>груз</span>
+        <span><b>{game.level}</b>перки</span>
         <span><b>{game.kills}</b>убито</span>
-        <span><b>{game.trophiesCollected}</b>трофеи</span>
       </div>
-      <button className="primary-button" onClick={() => setGame(createInitialGame(game.order))}>ЕЩЁ ОДИН РЕЙС <b>↻</b></button>
+      <button className="primary-button" onClick={() => setGame(createInitialGame(game.order))}>НОВЫЙ ВАРИАНТ <b>↻</b></button>
     </div>
+  );
+}
+
+function WagonInspector({
+  game,
+  id,
+  onClose,
+}: {
+  game: GameState;
+  id: WagonId;
+  onClose: () => void;
+}) {
+  const wagon = game.wagons.find((candidate) => candidate.id === id)!;
+  const definition = GAME_CONFIG.wagons[id];
+  const readout = wagonReadout(game, wagon);
+  const favorite = GAME_CONFIG.trophies.definitions[definition.favorite];
+  return (
+    <aside className="wagon-inspector" style={{ '--wagon-color': definition.color } as React.CSSProperties}>
+      <button onClick={onClose} aria-label="Закрыть">×</button>
+      <header><small>{definition.role}</small><b>{definition.name}</b><p>{definition.summary}</p></header>
+      <div className="wagon-stats">
+        <span><small>УРОН</small><b>{readout.damage}</b></span>
+        <span><small>ВЫСТРЕЛ</small><b>{readout.rate} С</b></span>
+        <span><small>ДАЛЬНОСТЬ</small><b>{readout.range}</b></span>
+        <span><small>ПОВОРОТ</small><b>{readout.turn}°/С</b></span>
+      </div>
+      <footer>
+        <span>СЕКТОР {readout.arc}° · ЦЕЛЕЙ {readout.targets}</span>
+        <b>★ {favorite.short}: {favorite.effect} ×2</b>
+      </footer>
+    </aside>
   );
 }
 
 function cameraFor(game: GameState) {
   const wave = relevantThreat(game);
-  if (!wave || (game.distance < wave.start && wave.start - game.distance > 520)) return { x: '0%', y: '0%', scale: 1 };
-  if (wave.direction === 'left') return { x: '8%', y: '0%', scale: 1 };
-  if (wave.direction === 'right') return { x: '-8%', y: '0%', scale: 1 };
-  if (wave.direction === 'front') return { x: '0%', y: '5%', scale: 0.95 };
-  return { x: '0%', y: '-4%', scale: 0.95 };
+  if (!wave || (game.distance < wave.start && wave.start - game.distance > 650)) return { x: '0%', y: '0%', scale: 1.07 };
+  if (wave.direction === 'left') return { x: '6%', y: '0%', scale: 1.07 };
+  if (wave.direction === 'right') return { x: '-6%', y: '0%', scale: 1.07 };
+  return { x: '0%', y: '-4%', scale: 1.07 };
 }
 
-function GameWorld({ game, setGame }: { game: GameState; setGame: React.Dispatch<React.SetStateAction<GameState>> }) {
+function GameWorld({
+  game,
+  setGame,
+  inspectedWagon,
+  setInspectedWagon,
+}: {
+  game: GameState;
+  setGame: React.Dispatch<React.SetStateAction<GameState>>;
+  inspectedWagon: WagonId | null;
+  setInspectedWagon: React.Dispatch<React.SetStateAction<WagonId | null>>;
+}) {
   const selectedId = game.selectedStorage === null ? null : game.storage[game.selectedStorage];
   const placementThreat = relevantThreat(game);
-  const placementTagSide = placementThreat?.direction === 'left' ? 'left' : 'right';
+  const placementTagSide = placementThreat?.direction === 'right' ? 'left' : 'right';
   const camera = cameraFor(game);
   const zone = speedZone(game.speed);
-  const trackShift = (game.distance * 1.55) % 836;
+  const trackShift = game.distance * 1.55;
   const rumble = 0.35 + (game.speed - GAME_CONFIG.train.minSpeed) / (GAME_CONFIG.train.maxSpeed - GAME_CONFIG.train.minSpeed) * 0.65;
 
   return (
     <>
       <main
-        className={`world world--${zone} ${selectedId ? 'world--selecting' : ''}`}
+        className={`world world--${zone} ${selectedId ? 'world--selecting' : ''} ${inspectedWagon ? 'world--inspecting-wagon' : ''}`}
         style={{
           '--track-shift': `${trackShift}px`,
-          '--camera-x': camera.x,
-          '--camera-y': camera.y,
-          '--camera-scale': camera.scale,
           '--rumble': rumble,
         } as React.CSSProperties}
       >
-        <div className="world-background" />
-        <div className="speed-lines" />
-        <RouteScale game={game} />
+        <div className="camera-layer" style={{ transform: `translate(${camera.x}, ${camera.y}) scale(${camera.scale})` }}>
+          <div className="world-background" />
+          <div className="speed-lines" />
+          <section className="battlefield">
+            {game.enemies.map((enemy) => <Enemy key={enemy.uid} game={game} enemy={enemy} />)}
+            <CombatEffects effects={game.effects} projectiles={game.projectiles} />
+            <div className="train-column">
+              <TrainSection
+                game={game}
+                id="locomotive"
+                inspected={false}
+                onTarget={(id) => setGame((current) => placeSelected(current, id))}
+                onInspect={() => undefined}
+              />
+              {game.order.map((id) => (
+                <TrainSection
+                  key={id}
+                  game={game}
+                  id={id}
+                  inspected={inspectedWagon === id}
+                  onTarget={(target) => setGame((current) => placeSelected(current, target))}
+                  onInspect={(target) => setInspectedWagon((current) => current === target ? null : target)}
+                />
+              ))}
+            </div>
+          </section>
+        </div>
         <header className="hud">
           <button className="pause-button" onClick={() => setGame(togglePause)} aria-label="Пауза">Ⅱ</button>
           <CargoBar game={game} />
           <div className="level-chip"><small>УР.</small><b>{game.level + 1}</b><i><em style={{ width: pct(game.xp, game.xpMax) }} /></i></div>
         </header>
-        <Speedometer game={game} />
-        <ThreatBanner game={game} />
-        <section
-          className="battlefield"
-          style={{
-            transform: `translate(${camera.x}, ${camera.y}) scale(${camera.scale})`,
-          }}
-        >
-          {game.enemies.map((enemy) => <Enemy key={enemy.uid} game={game} enemy={enemy} />)}
-          <CombatEffects effects={game.effects} />
-          <div className="train-column">
-            <TrainSection game={game} id="locomotive" tagSide={placementTagSide} onTarget={(id) => setGame((current) => placeSelected(current, id))} />
-            {game.order.map((id) => (
-              <TrainSection key={id} game={game} id={id} tagSide={placementTagSide} onTarget={(target) => setGame((current) => placeSelected(current, target))} />
-            ))}
-          </div>
-        </section>
+        <SpeedDial game={game} />
+        <ThreatIndicator game={game} />
+        <RouteScale game={game} />
+        {selectedId && <PlacementPreviewLayer game={game} side={placementTagSide} />}
         {game.messageTime > 0 && <div className="game-message">{game.message}</div>}
-        <div className="distance-readout"><b>{Math.round(game.distance).toLocaleString('ru-RU')}</b><span>/ {Math.round(game.totalDistance).toLocaleString('ru-RU')} М</span><small>{formatTime(game.elapsed)}</small></div>
+        <div className="distance-readout"><b>{Math.round(game.distance / 100) / 10}</b><span>/ {game.totalDistance / 1000} КМ</span><small>{formatTime(game.elapsed)}</small></div>
+        {inspectedWagon && !selectedId && (
+          <WagonInspector game={game} id={inspectedWagon} onClose={() => setInspectedWagon(null)} />
+        )}
       </main>
       <TrophyStorage game={game} setGame={setGame} />
     </>
@@ -521,6 +731,7 @@ function GameWorld({ game, setGame }: { game: GameState; setGame: React.Dispatch
 
 export default function App() {
   const [game, setGame] = useState<GameState>(() => createInitialGame());
+  const [inspectedWagon, setInspectedWagon] = useState<WagonId | null>(null);
   const gameRef = useRef(game);
   gameRef.current = game;
 
@@ -538,12 +749,22 @@ export default function App() {
   useEffect(() => {
     window.__NECRO_TRAIN__ = {
       getState: () => gameRef.current,
-      restart: () => setGame(createInitialGame(gameRef.current.order)),
-      setSpeed: (value) => setGame((current) => ({ ...current, debugSpeed: clamp(value, GAME_CONFIG.runtime.debugSpeedMin, GAME_CONFIG.runtime.debugSpeedMax) })),
+      restart: () => {
+        setInspectedWagon(null);
+        setGame(createInitialGame(gameRef.current.order));
+      },
+      setSpeed: (value) => setGame((current) => ({
+        ...current,
+        debugSpeed: clamp(value, GAME_CONFIG.runtime.debugSpeedMin, GAME_CONFIG.runtime.debugSpeedMax),
+      })),
       jumpTo: (distance) => setGame((current) => ({ ...current, distance: clamp(distance, 0, current.totalDistance - 1) })),
     };
     return () => { delete window.__NECRO_TRAIN__; };
   }, []);
+
+  useEffect(() => {
+    if (game.selectedStorage !== null) setInspectedWagon(null);
+  }, [game.selectedStorage]);
 
   const overlay = useMemo(() => {
     if (game.phase === 'briefing') return <Briefing game={game} setGame={setGame} />;
@@ -555,8 +776,13 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <div className={`game-frame ${game.selectedStorage !== null ? 'game-frame--inspecting' : ''}`}>
-        <GameWorld game={game} setGame={setGame} />
+      <div className={`game-frame ${game.selectedStorage !== null ? 'game-frame--placing' : ''}`}>
+        <GameWorld
+          game={game}
+          setGame={setGame}
+          inspectedWagon={inspectedWagon}
+          setInspectedWagon={setInspectedWagon}
+        />
         {overlay}
       </div>
     </div>
