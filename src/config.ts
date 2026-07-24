@@ -13,7 +13,7 @@ export const GAME_CONFIG = {
     cargoStarThreshold: 70,
   },
   rules: {
-    affinitiesStartUnlocked: false,
+    affinitiesStartUnlocked: true,
   },
   runtime: {
     tickMs: 50,
