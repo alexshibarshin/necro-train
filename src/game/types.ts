@@ -54,6 +54,8 @@ export interface EnemyState {
   trophy: TrophyId | null;
   wave: number;
   hit: number;
+  exposedRemaining: number;
+  exposedDamageBonus: number;
 }
 
 export interface CombatFx {
@@ -65,7 +67,10 @@ export interface CombatFx {
   fromY?: number;
   color: string;
   label?: string;
+  trophy?: TrophyId;
+  targetStorageIndex?: number;
   remaining: number;
+  duration?: number;
 }
 
 export interface ProjectileState {
@@ -81,6 +86,7 @@ export interface ProjectileState {
   duration: number;
   damage: number;
   splashRadius: number;
+  exposureBonus: number;
   label?: string;
 }
 
@@ -126,6 +132,8 @@ export interface GameState {
   message: string;
   messageTime: number;
   nextUid: number;
+  autoCombatEnabled: boolean;
+  autoActionCooldown: number;
   debugSpeed: number;
 }
 

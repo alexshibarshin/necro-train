@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GAME_CONFIG } from './config';
 import {
   activeRecipe,
@@ -16,6 +16,7 @@ import {
   speedZone,
   startGame,
   stepGame,
+  toggleAutoCombat,
   togglePause,
   wagonReadout,
 } from './game/engine';
@@ -242,11 +243,12 @@ function Enemy({ game, enemy }: { game: GameState; enemy: EnemyState }) {
   const position = enemyPosition(game, enemy);
   return (
     <div
-      className={`enemy enemy--${enemy.kind} enemy--${enemy.direction} ${enemy.hit > 0 ? 'enemy--hit' : ''} ${enemy.attached ? 'enemy--attached' : ''}`}
+      className={`enemy enemy--${enemy.kind} enemy--${enemy.direction} ${enemy.hit > 0 ? 'enemy--hit' : ''} ${enemy.attached ? 'enemy--attached' : ''} ${enemy.exposedRemaining > 0 ? 'enemy--exposed' : ''}`}
       style={{ left: `${position.x}%`, top: `${position.y}%`, '--runner-delay': `${-(enemy.uid % 7) * 0.08}s` } as React.CSSProperties}
     >
       <div className="enemy-hp"><i style={{ width: pct(enemy.hp, enemy.maxHp) }} /></div>
       {definition.armored && <span className="armor-badge">БР</span>}
+      {enemy.exposedRemaining > 0 && <span className="exposure-badge">◎</span>}
       {enemy.carrier && enemy.trophy && <span className="carrier"><TrophyArt id={enemy.trophy} /></span>}
       <img src={definition.sprite} alt={definition.name} draggable={false} />
     </div>
@@ -271,6 +273,7 @@ function Projectile({ projectile }: { projectile: ProjectileState }) {
 
 function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projectiles: ProjectileState[] }) {
   const arcs = effects.filter((effect) => effect.kind === 'coil' && effect.fromX !== undefined && effect.fromY !== undefined);
+  const localEffects = effects.filter((effect) => effect.kind !== 'drop');
   return (
     <>
       <svg className="shot-layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -287,7 +290,7 @@ function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projecti
         ))}
       </svg>
       {projectiles.map((projectile) => <Projectile key={projectile.uid} projectile={projectile} />)}
-      {effects.map((effect) => (
+      {localEffects.map((effect) => (
         <span
           key={effect.uid}
           className={`combat-fx combat-fx--${effect.kind}`}
@@ -295,8 +298,6 @@ function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projecti
         >
           {effect.kind === 'damage'
             ? <b>−{effect.label}</b>
-            : effect.kind === 'drop'
-            ? effect.label
             : effect.kind === 'coil'
               ? 'ϟ'
               : effect.kind === 'mortarBlast'
@@ -310,6 +311,105 @@ function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projecti
         </span>
       ))}
     </>
+  );
+}
+
+interface LootPath {
+  startX: number;
+  startY: number;
+  midX: number;
+  midY: number;
+  endX: number;
+  endY: number;
+}
+
+function LootDrop({ effect, paused }: { effect: CombatFx; paused: boolean }) {
+  const [path, setPath] = useState<LootPath | null>(null);
+
+  useLayoutEffect(() => {
+    const frame = document.querySelector('.game-frame')?.getBoundingClientRect();
+    const battlefield = document.querySelector('.battlefield')?.getBoundingClientRect();
+    if (!frame || !battlefield) return;
+
+    const size = 34;
+    const startX = battlefield.left - frame.left + battlefield.width * effect.x / 100 - size / 2;
+    const startY = battlefield.top - frame.top + battlefield.height * effect.y / 100 - size / 2;
+    const target = effect.targetStorageIndex === undefined
+      ? null
+      : document.querySelector(`[data-storage-index="${effect.targetStorageIndex}"]`)?.getBoundingClientRect();
+
+    if (target) {
+      const endX = target.left - frame.left + target.width / 2 - size / 2;
+      const endY = target.top - frame.top + target.height / 2 - size / 2;
+      setPath({
+        startX,
+        startY,
+        midX: startX + (endX - startX) * 0.38,
+        midY: Math.min(startY, endY) - 34,
+        endX,
+        endY,
+      });
+      return;
+    }
+
+    if (effect.targetStorageIndex !== undefined) {
+      const compact = frame.height <= 720;
+      const gap = 7;
+      const padding = 10;
+      const slotWidth = (frame.width - padding * 2 - gap * 4) / 5;
+      const endX = padding + effect.targetStorageIndex * (slotWidth + gap) + slotWidth / 2 - size / 2;
+      const endY = frame.height - (compact ? 39 : 43) - size / 2;
+      setPath({
+        startX,
+        startY,
+        midX: startX + (endX - startX) * 0.38,
+        midY: Math.min(startY, endY) - 34,
+        endX,
+        endY,
+      });
+      return;
+    }
+
+    setPath({
+      startX,
+      startY,
+      midX: startX + 7,
+      midY: startY - 30,
+      endX: startX,
+      endY: startY - 48,
+    });
+  }, [effect.uid, effect.x, effect.y, effect.targetStorageIndex]);
+
+  if (!effect.trophy || !path) return null;
+  const collected = effect.targetStorageIndex !== undefined;
+  return (
+    <span
+      className={`loot-drop ${collected ? 'loot-drop--collect' : 'loot-drop--overflow'} ${paused ? 'loot-drop--paused' : ''}`}
+      data-target-storage-index={effect.targetStorageIndex}
+      style={{
+        '--loot-start-x': `${path.startX}px`,
+        '--loot-start-y': `${path.startY}px`,
+        '--loot-mid-x': `${path.midX}px`,
+        '--loot-mid-y': `${path.midY}px`,
+        '--loot-end-x': `${path.endX}px`,
+        '--loot-end-y': `${path.endY}px`,
+        '--loot-color': effect.color,
+        '--loot-duration': `${effect.duration ?? 1.2}s`,
+      } as React.CSSProperties}
+    >
+      <TrophyArt id={effect.trophy} />
+      <i />
+    </span>
+  );
+}
+
+function LootDropLayer({ game }: { game: GameState }) {
+  const drops = game.effects.filter((effect) => effect.kind === 'drop' && effect.trophy);
+  if (!drops.length) return null;
+  return (
+    <div className="loot-drop-layer" aria-hidden="true">
+      {drops.map((effect) => <LootDrop key={effect.uid} effect={effect} paused={game.phase !== 'running'} />)}
+    </div>
   );
 }
 
@@ -373,7 +473,6 @@ function TrainSection({
         </svg>
       )}
       <img className="train-sprite" src={asset} alt="" draggable={false} />
-      <span className="section-name">{isLoco ? 'ЛОКОМОТИВ' : definition!.short}</span>
       {!isLoco && (
         <span className="aim-indicator" style={{ '--aim-angle': `${wagon!.aimAngle}deg` } as React.CSSProperties}><i /></span>
       )}
@@ -513,6 +612,9 @@ const TrophyStorage = memo(function TrophyStorage({
   onOpenRecipes: () => void;
 }) {
   const selected = game.selectedStorage === null ? null : game.storage[game.selectedStorage];
+  const incomingStorage = new Set(game.effects
+    .filter((effect) => effect.kind === 'drop' && effect.targetStorageIndex !== undefined)
+    .map((effect) => effect.targetStorageIndex));
   if (selected) return <SelectionDrawer game={game} id={selected} setGame={setGame} />;
   return (
     <section className={`storage ${game.overflow ? 'storage--overflow' : ''}`}>
@@ -531,7 +633,8 @@ const TrophyStorage = memo(function TrophyStorage({
         {game.storage.map((id, index) => (
           <button
             key={index}
-            className="storage-slot"
+            className={`storage-slot ${incomingStorage.has(index) ? 'storage-slot--receiving' : ''}`}
+            data-storage-index={index}
             onClick={() => setGame((current) => selectTrophy(current, index))}
             draggable={Boolean(id)}
             onDragStart={() => setGame((current) => ({ ...current, selectedStorage: index }))}
@@ -556,12 +659,21 @@ const TrophyStorage = memo(function TrophyStorage({
     && before.storage.every((id, index) => id === after.storage[index]);
   const sameOverflow = before.overflow?.id === after.overflow?.id
     && before.overflow?.remaining === after.overflow?.remaining;
+  const beforeDrops = before.effects
+    .filter((effect) => effect.kind === 'drop')
+    .map((effect) => effect.uid)
+    .join(',');
+  const afterDrops = after.effects
+    .filter((effect) => effect.kind === 'drop')
+    .map((effect) => effect.uid)
+    .join(',');
   return previous.setGame === next.setGame
     && previous.onOpenRecipes === next.onOpenRecipes
     && before.selectedStorage === after.selectedStorage
     && before.unlockedRecipes === after.unlockedRecipes
     && sameStorage
-    && sameOverflow;
+    && sameOverflow
+    && beforeDrops === afterDrops;
 });
 
 function StarConditions({ compact = false }: { compact?: boolean }) {
@@ -866,6 +978,16 @@ function GameWorld({
         {selectedId && <PlacementPreviewLayer game={game} side={placementTagSide} />}
         {game.messageTime > 0 && <div className="game-message">{game.message}</div>}
         <div className="distance-readout"><b>{Math.round(game.distance / 100) / 10}</b><span>/ {game.totalDistance / 1000} КМ</span><small>{formatTime(game.elapsed)}</small></div>
+        <button
+          type="button"
+          className={`auto-combat-toggle ${game.autoCombatEnabled ? 'auto-combat-toggle--on' : ''}`}
+          aria-label={`Автобой ${game.autoCombatEnabled ? 'включён' : 'выключен'}`}
+          aria-pressed={game.autoCombatEnabled}
+          onClick={() => setGame(toggleAutoCombat)}
+        >
+          <i />
+          <span>AUTO</span>
+        </button>
         {inspectedWagon && !selectedId && (
           <WagonInspector game={game} id={inspectedWagon} onClose={() => setInspectedWagon(null)} />
         )}
@@ -961,6 +1083,7 @@ export default function App() {
           setInspectedWagon={setInspectedWagon}
           onOpenRecipes={openRecipes}
         />
+        <LootDropLayer game={game} />
         {overlay}
       </div>
     </div>

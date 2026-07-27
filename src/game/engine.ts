@@ -213,6 +213,7 @@ export interface TrophyEffect {
   damageBonus: number;
   attackSpeedBonus: number;
   turnSpeedBonus: number;
+  exposureBonus: number;
   woundedDamageBonus: number;
   armorDamageBonus: number;
   favorite: boolean;
@@ -220,12 +221,16 @@ export interface TrophyEffect {
 }
 
 export function trophyEffect(game: GameState, id: TrophyId, wagon?: WagonState): TrophyEffect {
+  const powerMultiplier = game.perks.includes(`power${id[0].toUpperCase()}${id.slice(1)}` as PerkId)
+    ? GAME_CONFIG.combat.trophyPowerMultiplier
+    : 1;
   let extraTargets = id === 'bone' ? 1 : 0;
-  let damageBonus = id === 'fang' ? 0.5 * (game.perks.includes('powerFang') ? 2 : 1) : 0;
-  let attackSpeedBonus = id === 'claw' ? 0.5 * (game.perks.includes('powerClaw') ? 2 : 1) : 0;
-  let turnSpeedBonus = id === 'eye' ? 1 * (game.perks.includes('powerEye') ? 2 : 1) : 0;
-  let woundedDamageBonus = id === 'heart' ? 0.75 * (game.perks.includes('powerHeart') ? 2 : 1) : 0;
-  let armorDamageBonus = id === 'carapace' ? 1 * (game.perks.includes('powerCarapace') ? 2 : 1) : 0;
+  let damageBonus = id === 'fang' ? 0.3 * powerMultiplier : 0;
+  let attackSpeedBonus = id === 'claw' ? 0.3 * powerMultiplier : 0;
+  let turnSpeedBonus = 0;
+  let exposureBonus = id === 'eye' ? 0.2 * powerMultiplier : 0;
+  let woundedDamageBonus = id === 'heart' ? 0.45 * powerMultiplier : 0;
+  let armorDamageBonus = id === 'carapace' ? 0.6 * powerMultiplier : 0;
   const favorite = Boolean(wagon && game.affinities[wagon.id] === id);
 
   if (favorite) {
@@ -233,6 +238,7 @@ export function trophyEffect(game: GameState, id: TrophyId, wagon?: WagonState):
     damageBonus *= 2;
     attackSpeedBonus *= 2;
     turnSpeedBonus *= 2;
+    exposureBonus *= 2;
     woundedDamageBonus *= 2;
     armorDamageBonus *= 2;
   }
@@ -244,7 +250,7 @@ export function trophyEffect(game: GameState, id: TrophyId, wagon?: WagonState):
       : id === 'claw'
         ? `+${Math.round(attackSpeedBonus * 100)}% скорости`
         : id === 'eye'
-          ? `+${Math.round(turnSpeedBonus * 100)}% доворота`
+          ? `Уязвимость +${Math.round(exposureBonus * 100)}%`
           : id === 'heart'
             ? `+${Math.round(woundedDamageBonus * 100)}% раненым`
             : `+${Math.round(armorDamageBonus * 100)}% по броне`;
@@ -254,6 +260,7 @@ export function trophyEffect(game: GameState, id: TrophyId, wagon?: WagonState):
     damageBonus,
     attackSpeedBonus,
     turnSpeedBonus,
+    exposureBonus,
     woundedDamageBonus,
     armorDamageBonus,
     favorite,
@@ -340,6 +347,8 @@ export function createInitialGame(
     message: 'Прозрачные конусы показывают текущие сектора огня',
     messageTime: 5,
     nextUid: 1,
+    autoCombatEnabled: false,
+    autoActionCooldown: 0,
     debugSpeed: 1,
   };
 }
@@ -350,12 +359,13 @@ function receiveTrophy(game: GameState, id: TrophyId, source = 'Трофей') {
     game.storage[free] = id;
     game.trophiesCollected += 1;
     setMessage(game, `${source}: ${GAME_CONFIG.trophies.definitions[id].short}`);
-    return;
+    return free;
   }
   if (!game.overflow) {
     game.overflow = { id, remaining: GAME_CONFIG.trophies.overflowWarningSec };
     setMessage(game, 'Хранилище заполнено — используйте трофей', 1.8);
   }
+  return null;
 }
 
 function addFuel(game: GameState, id: TrophyId) {
@@ -424,6 +434,8 @@ function spawnPulse(game: GameState, wave: RouteWave, waveIndex: number) {
       trophy,
       wave: waveIndex,
       hit: 0,
+      exposedRemaining: 0,
+      exposedDamageBonus: 0,
     });
   }
 
@@ -453,6 +465,8 @@ function updateEnemies(game: GameState, dt: number) {
   const survivors: EnemyState[] = [];
   for (const enemy of game.enemies) {
     enemy.hit = Math.max(0, enemy.hit - dt);
+    enemy.exposedRemaining = Math.max(0, enemy.exposedRemaining - dt);
+    if (enemy.exposedRemaining <= 0) enemy.exposedDamageBonus = 0;
     const definition = GAME_CONFIG.enemies[enemy.kind];
     const wave = game.routeWaves[enemy.wave];
     const leaving = game.distance > wave.end;
@@ -509,6 +523,7 @@ interface AttackStats {
   targets: number;
   range: number;
   turnSpeedMultiplier: number;
+  exposureBonus: number;
   woundedDamageBonus: number;
   armorDamageBonus: number;
   extraTargetDamageMultiplier: number;
@@ -520,6 +535,7 @@ function attackStats(game: GameState, wagon: WagonState): AttackStats {
   let damageBonus = 0;
   let attackSpeedBonus = 0;
   let turnSpeedBonus = 0;
+  let exposureBonus = 0;
   let woundedDamageBonus = 0;
   let armorDamageBonus = 0;
   let extraTargets = 0;
@@ -529,18 +545,21 @@ function attackStats(game: GameState, wagon: WagonState): AttackStats {
     damageBonus += effect.damageBonus;
     attackSpeedBonus += effect.attackSpeedBonus;
     turnSpeedBonus += effect.turnSpeedBonus;
+    exposureBonus += effect.exposureBonus;
     woundedDamageBonus += effect.woundedDamageBonus;
     armorDamageBonus += effect.armorDamageBonus;
     extraTargets += effect.extraTargets;
   });
 
-  if (game.perks.includes(`boost${wagon.id[0].toUpperCase()}${wagon.id.slice(1)}` as PerkId)) damageBonus += 0.5;
+  if (game.perks.includes(`boost${wagon.id[0].toUpperCase()}${wagon.id.slice(1)}` as PerkId)) {
+    damageBonus += GAME_CONFIG.combat.wagonPerkDamageBonus;
+  }
 
   const recipe = activeRecipe(game, wagon);
-  if (recipe?.id === 'shrapnel') extraTargets += 1;
-  if (recipe?.id === 'fury') attackSpeedBonus += 0.35;
-  if (recipe?.id === 'execution') woundedDamageBonus += 0.5;
-  if (recipe?.id === 'breach') armorDamageBonus += 0.5;
+  if (recipe?.id === 'shrapnel') extraTargets += GAME_CONFIG.combat.recipeShrapnelExtraTargets;
+  if (recipe?.id === 'fury') attackSpeedBonus += GAME_CONFIG.combat.recipeFuryAttackSpeedBonus;
+  if (recipe?.id === 'execution') woundedDamageBonus += GAME_CONFIG.combat.recipeExecutionDamageBonus;
+  if (recipe?.id === 'breach') armorDamageBonus += GAME_CONFIG.combat.recipeBreachDamageBonus;
   const hasTrophies = wagon.slots.some(Boolean);
 
   return {
@@ -549,10 +568,11 @@ function attackStats(game: GameState, wagon: WagonState): AttackStats {
     targets: definition.baseTargets + extraTargets,
     range: definition.range,
     turnSpeedMultiplier: 1 + turnSpeedBonus,
+    exposureBonus,
     woundedDamageBonus,
     armorDamageBonus,
     extraTargetDamageMultiplier: game.perks.includes('powerBone') && wagon.slots.some((slot) => slot?.id === 'bone')
-      ? 1
+      ? GAME_CONFIG.combat.poweredExtraTargetDamageMultiplier
       : GAME_CONFIG.combat.extraTargetDamageMultiplier,
     recipe,
   };
@@ -631,6 +651,12 @@ function damageEnemy(game: GameState, enemy: EnemyState, damage: number) {
   });
 }
 
+function exposeEnemy(enemy: EnemyState, bonus: number) {
+  if (bonus <= 0 || enemy.hp <= 0) return;
+  enemy.exposedRemaining = GAME_CONFIG.combat.eyeExposureDurationSec;
+  enemy.exposedDamageBonus = Math.max(enemy.exposedDamageBonus, bonus);
+}
+
 function pushMuzzle(game: GameState, wagon: WagonState) {
   const origin = wagonOrigin(game, wagon.id);
   game.effects.push({
@@ -649,6 +675,7 @@ function launchProjectile(
   target: EnemyState,
   damage: number,
   label?: string,
+  exposureBonus = 0,
 ) {
   const definition = GAME_CONFIG.wagons[wagon.id];
   const origin = wagonOrigin(game, wagon.id);
@@ -667,6 +694,7 @@ function launchProjectile(
     duration,
     damage: damage * sectionFactor(game, wagon, target.target),
     splashRadius: definition.splashRadius,
+    exposureBonus,
     label,
   });
 }
@@ -685,6 +713,7 @@ function fireCoil(
     const extraTargetMultiplier = index === 0 ? 1 : stats.extraTargetDamageMultiplier;
     const damage = stats.damage * sectionFactor(game, wagon, target.target) * Math.pow(0.82, index) * targetMultiplier * extraTargetMultiplier;
     damageEnemy(game, target, damage);
+    exposeEnemy(target, stats.exposureBonus);
     game.effects.push({
       uid: game.nextUid++,
       kind: 'coil',
@@ -704,6 +733,7 @@ function conditionalDamageMultiplier(target: EnemyState, stats: AttackStats) {
   let multiplier = 1;
   if (target.hp / target.maxHp <= 0.5) multiplier += stats.woundedDamageBonus;
   if (GAME_CONFIG.enemies[target.kind].armored) multiplier += stats.armorDamageBonus;
+  if (target.exposedRemaining > 0) multiplier += target.exposedDamageBonus;
   if (stats.recipe?.id === 'aim' && target.progress <= GAME_CONFIG.combat.aimFarProgress) {
     multiplier += GAME_CONFIG.combat.aimFarDamageBonus;
   }
@@ -764,23 +794,27 @@ function updateWagons(game: GameState, dt: number) {
           ? 1 + definition.armorBonus
           : 1),
         index === 0 ? stats.recipe?.name : undefined,
+        stats.exposureBonus,
       ));
     }
 
-    if (stats.recipe?.id === 'echo') {
-      const echoTarget = selected[0];
-      if (echoTarget) {
-        if (definition.attackType === 'coil') {
-          fireCoil(game, wagon, [echoTarget], { ...stats, damage: stats.damage * GAME_CONFIG.combat.echoDamageMultiplier });
-        } else {
-          launchProjectile(
-            game,
-            wagon,
-            echoTarget,
-            stats.damage * conditionalDamageMultiplier(echoTarget, stats) * GAME_CONFIG.combat.echoDamageMultiplier,
-            'ЭХО',
-          );
-        }
+    if (stats.recipe?.id === 'echo' && selected.length) {
+      if (definition.attackType === 'coil') {
+        fireCoil(game, wagon, selected, { ...stats, damage: stats.damage * GAME_CONFIG.combat.echoDamageMultiplier });
+      } else {
+        selected.forEach((target, index) => launchProjectile(
+          game,
+          wagon,
+          target,
+          stats.damage * conditionalDamageMultiplier(target, stats)
+            * GAME_CONFIG.combat.echoDamageMultiplier
+            * (index === 0 ? 1 : stats.extraTargetDamageMultiplier)
+            * (definition.attackType === 'harpoon' && GAME_CONFIG.enemies[target.kind].armored
+              ? 1 + definition.armorBonus
+              : 1),
+          index === 0 ? 'ЭХО' : undefined,
+          stats.exposureBonus,
+        ));
       }
     }
 
@@ -818,11 +852,15 @@ function updateProjectiles(game: GameState, dt: number) {
         if (enemy.hp <= 0) return;
         const position = enemyPosition(game, enemy);
         const distance = Math.hypot(position.x - projectile.toX, position.y - projectile.toY);
-        if (distance <= projectile.splashRadius) damageEnemy(game, enemy, projectile.damage * (distance < 7 ? 1 : 0.72));
+        if (distance <= projectile.splashRadius) {
+          damageEnemy(game, enemy, projectile.damage * (distance < 7 ? 1 : 0.72));
+          exposeEnemy(enemy, projectile.exposureBonus);
+        }
       });
     } else {
       if (target) {
         damageEnemy(game, target, projectile.damage);
+        exposeEnemy(target, projectile.exposureBonus);
         target.progress = Math.max(0, target.progress - GAME_CONFIG.wagons.harpoon.knockback);
         target.attached = false;
       }
@@ -853,6 +891,8 @@ function rewardKills(game: GameState) {
     game.xp += definition.xp;
     if (enemy.carrier && enemy.trophy) {
       const position = enemyPosition(game, enemy);
+      const targetStorageIndex = receiveTrophy(game, enemy.trophy, 'Переработано');
+      const duration = 1.2;
       game.effects.push({
         uid: game.nextUid++,
         kind: 'drop',
@@ -860,9 +900,11 @@ function rewardKills(game: GameState) {
         y: position.y,
         color: GAME_CONFIG.trophies.definitions[enemy.trophy].color,
         label: GAME_CONFIG.trophies.definitions[enemy.trophy].symbol,
-        remaining: 1,
+        trophy: enemy.trophy,
+        targetStorageIndex: targetStorageIndex ?? undefined,
+        remaining: duration,
+        duration,
       });
-      receiveTrophy(game, enemy.trophy, 'Переработано');
     }
   }
   game.enemies = survivors;
@@ -932,6 +974,143 @@ function updateEngine(game: GameState, dt: number) {
   }
 }
 
+interface AutoPlacement {
+  storageIndex: number;
+  target: SectionId;
+  score: number;
+}
+
+function autoRecipeCompletion(game: GameState, wagon: WagonState, id: TrophyId) {
+  const existingIds = wagon.slots.filter(Boolean).map((slot) => slot!.id);
+  if (existingIds.includes(id)) return null;
+  return GAME_CONFIG.recipes.order.find((recipeId) => {
+    if (!game.unlockedRecipes.includes(recipeId)) return false;
+    const pair = GAME_CONFIG.recipes.definitions[recipeId].pair;
+    return pair.some((component) => component === id)
+      && pair.every((component) => component === id || existingIds.includes(component));
+  }) ?? null;
+}
+
+function autoRecipeWagonBonus(recipeId: RecipeId, wagonId: WagonId) {
+  if (recipeId === 'shrapnel') return wagonId === 'mortar' ? 18 : wagonId === 'coil' ? 10 : -8;
+  if (recipeId === 'echo') return wagonId === 'coil' ? 16 : wagonId === 'mortar' ? 10 : 4;
+  if (recipeId === 'fury') return wagonId === 'harpoon' ? 12 : 7;
+  if (recipeId === 'aim' || recipeId === 'execution' || recipeId === 'breach') {
+    return wagonId === 'harpoon' ? 18 : 2;
+  }
+  return 0;
+}
+
+function bestAutoPlacement(game: GameState): AutoPlacement | null {
+  const activeWave = currentThreat(game);
+  const nextWave = activeWave ?? game.routeWaves.find((wave) => wave.start > game.distance) ?? null;
+  const secondsToWave = activeWave
+    ? 0
+    : nextWave
+      ? Math.max(0, nextWave.start - game.distance) / Math.max(1, game.speed)
+      : Number.POSITIVE_INFINITY;
+  const liveEnemies = game.enemies.filter((enemy) => enemy.hp > 0);
+  const threatRelevant = liveEnemies.length > 0 || secondsToWave <= GAME_CONFIG.autoCombat.threatLookaheadSec;
+  const threatKinds = liveEnemies.length
+    ? liveEnemies.map((enemy) => enemy.kind)
+    : (nextWave?.groups.flatMap((group) => Array.from({ length: group.count }, () => group.kind)) ?? []);
+  const crowdPressure = threatKinds.length;
+  const armoredPressure = threatKinds.filter((kind) => GAME_CONFIG.enemies[kind].armored).length;
+  const elitePressure = threatKinds.filter((kind) => kind === 'boarder' || kind === 'blockade' || kind === 'boss').length;
+  const woundedPressure = liveEnemies.filter((enemy) => enemy.hp < enemy.maxHp * 0.5).length;
+  const occupiedStorage = game.storage.filter(Boolean).length;
+  const storagePressure = game.overflow ? 90 : occupiedStorage === game.storage.length ? 22 : 0;
+  if (!threatRelevant && !game.overflow) return null;
+  const candidates: AutoPlacement[] = [];
+
+  game.storage.forEach((id, storageIndex) => {
+    if (!id) return;
+    const fuelPreview = previewPlacement(game, id, 'locomotive');
+    if (fuelPreview.canAccept) {
+      const fuel = GAME_CONFIG.trophies.definitions[id].fuel;
+      const thrust = fuel.thrust * (game.perks.includes('engineTuning') ? 1.2 : 1);
+      const currentTarget = engineTargetSpeed(game);
+      const projectedTarget = engineTargetSpeed(game, thrust);
+      if (projectedTarget < GAME_CONFIG.train.redZone) {
+        let score = storagePressure;
+        if (threatRelevant && currentTarget < GAME_CONFIG.train.greenZone[0]) {
+          score += 60 + (GAME_CONFIG.train.greenZone[0] - currentTarget) * 2.2;
+        } else if (threatRelevant && currentTarget <= GAME_CONFIG.train.greenZone[1]) {
+          score += 29;
+        } else {
+          score += 5;
+        }
+        if (projectedTarget > GAME_CONFIG.train.greenZone[1]) score -= 18;
+        if (game.cargo < 40) score -= 8;
+        candidates.push({ storageIndex, target: 'locomotive', score });
+      }
+    }
+
+    game.wagons.forEach((wagon) => {
+      const preview = previewPlacement(game, id, wagon.id);
+      if (!preview.canAccept) return;
+      const duplicate = wagon.slots.find((slot) => slot?.id === id);
+      let score = storagePressure + (threatRelevant ? 24 : 5);
+
+      if (duplicate) {
+        if (duplicate.remaining > GAME_CONFIG.autoCombat.refreshBelowSec) return;
+        score += 12 + (GAME_CONFIG.autoCombat.refreshBelowSec - duplicate.remaining) * 2;
+      }
+
+      const affinity = game.affinities[wagon.id] === id;
+      if (affinity) score += 30;
+      if (game.perks.includes(`power${id[0].toUpperCase()}${id.slice(1)}` as PerkId)) score += 9;
+      if (game.perks.includes(`boost${wagon.id[0].toUpperCase()}${wagon.id.slice(1)}` as PerkId)) score += 5;
+
+      if (id === 'bone') {
+        score += Math.min(22, crowdPressure * 2.5);
+        score += wagon.id === 'mortar' ? 15 : wagon.id === 'coil' ? 9 : -10;
+      } else if (id === 'fang') {
+        score += 14 + elitePressure * 2;
+        if (wagon.id === 'harpoon') score += 22;
+      } else if (id === 'claw') {
+        score += 17;
+        if (wagon.id === 'coil') score += 6;
+      } else if (id === 'eye') {
+        score += 13 + Math.min(10, crowdPressure * 1.5);
+        if (wagon.id === 'coil') score += 22;
+      } else if (id === 'heart') {
+        score += 9 + woundedPressure * 7 + elitePressure * 1.5;
+        if (wagon.id === 'harpoon') score += 10;
+      } else if (id === 'carapace') {
+        score += armoredPressure > 0 ? 36 + armoredPressure * 6 : -28;
+        if (armoredPressure > 0 && wagon.id === 'harpoon') score += 24;
+      }
+
+      const recipeId = autoRecipeCompletion(game, wagon, id);
+      if (recipeId) score += 68 + autoRecipeWagonBonus(recipeId, wagon.id);
+
+      const targetFactors = liveEnemies.length
+        ? liveEnemies.map((enemy) => sectionFactor(game, wagon, enemy.target))
+        : (nextWave?.groups.map((group) => sectionFactor(game, wagon, resolveTarget(game, group.target))) ?? []);
+      if (targetFactors.length) {
+        score += targetFactors.reduce((sum, factor) => sum + factor, 0) / targetFactors.length * 12;
+      }
+
+      candidates.push({ storageIndex, target: wagon.id, score });
+    });
+  });
+
+  const best = candidates.sort((a, b) => b.score - a.score || a.storageIndex - b.storageIndex)[0] ?? null;
+  if (!best) return null;
+  const minimum = storagePressure > 0 ? 20 : GAME_CONFIG.autoCombat.minimumPlacementScore;
+  return best.score >= minimum ? best : null;
+}
+
+function updateAutoCombat(game: GameState, dt: number) {
+  if (!game.autoCombatEnabled) return;
+  game.autoActionCooldown = Math.max(0, game.autoActionCooldown - dt);
+  if (game.autoActionCooldown > 0 || game.selectedStorage !== null) return;
+  game.autoActionCooldown = GAME_CONFIG.autoCombat.decisionIntervalSec;
+  const placement = bestAutoPlacement(game);
+  if (placement) applyTrophyPlacement(game, placement.storageIndex, placement.target, true);
+}
+
 export function stepGame(current: GameState, rawDt: number): GameState {
   if (current.phase !== 'running') return current;
   // Only copy branches that the simulation mutates. structuredClone duplicated
@@ -966,6 +1145,7 @@ export function stepGame(current: GameState, rawDt: number): GameState {
   updateWagons(game, dt);
   updateProjectiles(game, dt);
   rewardKills(game);
+  updateAutoCombat(game, dt);
 
   if (game.phase === 'defeat') return game;
   const choices = perkChoices(game);
@@ -1111,15 +1291,22 @@ export function placeSelected(current: GameState, target: SectionId): GameState 
   const id = current.storage[storageIndex];
   if (!id) return { ...current, selectedStorage: null };
   const game = structuredClone(current);
+  applyTrophyPlacement(game, storageIndex, target, false);
+  return game;
+}
+
+function applyTrophyPlacement(game: GameState, storageIndex: number, target: SectionId, automatic: boolean) {
+  const id = game.storage[storageIndex];
+  if (!id) return false;
   const preview = previewPlacement(game, id, target);
   if (!preview.canAccept) {
-    setMessage(game, preview.detail);
-    return game;
+    if (!automatic) setMessage(game, preview.detail);
+    return false;
   }
 
   if (target === 'locomotive') {
     addFuel(game, id);
-    setMessage(game, `${GAME_CONFIG.trophies.definitions[id].short}: ${preview.result}`);
+    setMessage(game, `${automatic ? 'AUTO · ' : ''}${GAME_CONFIG.trophies.definitions[id].short}: ${preview.result}`);
   } else {
     const wagon = game.wagons.find((candidate) => candidate.id === target)!;
     const existing = wagon.slots.findIndex((slot) => slot?.id === id);
@@ -1127,12 +1314,13 @@ export function placeSelected(current: GameState, target: SectionId): GameState 
     const duration = GAME_CONFIG.trophies.slotDurationSec;
     wagon.slots[slotIndex] = { id, remaining: duration, max: duration };
     const summary = preview.bonuses.map((bonus) => bonus.title.replace(/[★✦] /g, '')).join(' + ');
-    setMessage(game, summary || `${GAME_CONFIG.wagons[target].short}: ${preview.result}`);
+    const result = summary || `${GAME_CONFIG.wagons[target].short}: ${preview.result}`;
+    setMessage(game, `${automatic ? 'AUTO · ' : ''}${result}`);
   }
 
   game.storage[storageIndex] = null;
   game.selectedStorage = null;
-  return game;
+  return true;
 }
 
 export function choosePerk(current: GameState, id: PerkId): GameState {
@@ -1159,4 +1347,16 @@ export function togglePause(current: GameState): GameState {
   if (current.phase === 'running') return { ...current, previousPhase: 'running', phase: 'paused' };
   if (current.phase === 'paused') return { ...current, phase: current.previousPhase === 'paused' ? 'running' : current.previousPhase };
   return current;
+}
+
+export function toggleAutoCombat(current: GameState): GameState {
+  const enabled = !current.autoCombatEnabled;
+  return {
+    ...current,
+    autoCombatEnabled: enabled,
+    autoActionCooldown: 0,
+    selectedStorage: enabled ? null : current.selectedStorage,
+    message: `Автобой ${enabled ? 'включён' : 'выключен'}`,
+    messageTime: 1.8,
+  };
 }
