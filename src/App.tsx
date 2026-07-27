@@ -7,6 +7,7 @@ import {
   currentThreat,
   directionLabel,
   directionSymbol,
+  enemyProjectilePosition,
   enemyPosition,
   placeSelected,
   previewPlacement,
@@ -22,6 +23,7 @@ import {
 } from './game/engine';
 import type {
   CombatFx,
+  EnemyProjectileState,
   EnemyState,
   GameState,
   PerkId,
@@ -87,8 +89,9 @@ function Slot({
 }
 
 function CargoBar({ game }: { game: GameState }) {
+  const hit = game.locomotive.hit > 0 || game.wagons.some((wagon) => wagon.hit > 0);
   return (
-    <div className={`cargo-bar ${game.cargo < 35 ? 'cargo-bar--danger' : ''}`}>
+    <div className={`cargo-bar ${game.cargo < 35 ? 'cargo-bar--danger' : ''} ${hit ? 'cargo-bar--hit' : ''}`}>
       <span>▰</span>
       <div><small>ГРУЗ</small><i><em style={{ width: pct(game.cargo, game.maxCargo) }} /></i></div>
       <b>{Math.ceil(game.cargo)}%</b>
@@ -192,7 +195,13 @@ function RouteScale({ game }: { game: GameState }) {
   );
 }
 
-function ThreatIndicator({ game }: { game: GameState }) {
+function ThreatIndicator({
+  game,
+  setGame,
+}: {
+  game: GameState;
+  setGame: React.Dispatch<React.SetStateAction<GameState>>;
+}) {
   const [open, setOpen] = useState(false);
   const wave = relevantThreat(game);
   if (!wave) return null;
@@ -201,11 +210,22 @@ function ThreatIndicator({ game }: { game: GameState }) {
   if (!active && meters > 650) return null;
   const enemy = GAME_CONFIG.enemies[wave.groups[0].kind];
   const kinds = [...new Set(wave.groups.map((group) => group.kind))];
+  const toggleIntel = () => {
+    const next = !open;
+    setOpen(next);
+    setGame((current) => next
+      ? current.phase === 'running'
+        ? { ...current, previousPhase: 'running', phase: 'intel' }
+        : current
+      : current.phase === 'intel'
+        ? { ...current, phase: 'running' }
+        : current);
+  };
   return (
     <>
     <button
       className={`threat-indicator threat-indicator--${wave.direction} ${active ? 'threat-indicator--active' : ''}`}
-      onClick={() => setOpen((value) => !value)}
+      onClick={toggleIntel}
       aria-label={`Разведданные: ${wave.name}`}
     >
       <span><img src={enemy.sprite} alt="" /></span>
@@ -214,16 +234,18 @@ function ThreatIndicator({ game }: { game: GameState }) {
     </button>
     {open && (
       <aside className="threat-tooltip">
-        <button onClick={() => setOpen(false)} aria-label="Закрыть">×</button>
-        <small>{active ? 'ТЕКУЩАЯ АТАКА' : 'СЛЕДУЮЩАЯ АТАКА'} · {directionLabel(wave.direction)}</small>
+        <button onClick={toggleIntel} aria-label="Закрыть">×</button>
+        <small>Ⅱ ПАУЗА · {active ? 'ТЕКУЩАЯ АТАКА' : 'СЛЕДУЮЩАЯ АТАКА'} · {directionLabel(wave.direction)}</small>
         <h3>{wave.name}</h3>
         {kinds.map((kind) => {
           const data = GAME_CONFIG.enemies[kind];
-          const hint = data.armored
-            ? 'БРОНЯ · гарпун наносит повышенный урон'
-            : kind === 'hound' || kind === 'flyer'
-              ? 'БЫСТРАЯ ЦЕЛЬ · катушка быстро меняет цель'
-              : 'ЖИВУЧАЯ ЦЕЛЬ · сфокусируйте огонь';
+          const hint = data.attackType !== 'melee'
+            ? 'ДАЛЬНИЙ БОЕЦ · атакует с дистанции'
+            : data.armored
+              ? 'БРОНЯ · гарпун наносит повышенный урон'
+              : kind === 'hound'
+                ? 'БЫСТРАЯ ЦЕЛЬ · катушка быстро меняет цель'
+                : 'ЖИВУЧАЯ ЦЕЛЬ · сфокусируйте огонь';
           return (
             <span key={kind}>
               <img src={data.sprite} alt="" />
@@ -241,10 +263,21 @@ function ThreatIndicator({ game }: { game: GameState }) {
 function Enemy({ game, enemy }: { game: GameState; enemy: EnemyState }) {
   const definition = GAME_CONFIG.enemies[enemy.kind];
   const position = enemyPosition(game, enemy);
+  const windingUp = enemy.progress >= definition.attackAt - 0.001
+    && enemy.attackCooldown <= definition.attackWindup
+    && enemy.attackAnimation <= 0;
   return (
     <div
-      className={`enemy enemy--${enemy.kind} enemy--${enemy.direction} ${enemy.hit > 0 ? 'enemy--hit' : ''} ${enemy.attached ? 'enemy--attached' : ''} ${enemy.exposedRemaining > 0 ? 'enemy--exposed' : ''}`}
-      style={{ left: `${position.x}%`, top: `${position.y}%`, '--runner-delay': `${-(enemy.uid % 7) * 0.08}s` } as React.CSSProperties}
+      className={`enemy enemy--${enemy.kind} enemy--${enemy.direction} ${definition.attackType !== 'melee' ? 'enemy--ranged' : 'enemy--melee'} ${windingUp ? 'enemy--windup' : ''} ${enemy.attackAnimation > 0 ? 'enemy--attacking' : ''} ${enemy.hit > 0 ? 'enemy--hit' : ''} ${enemy.attached ? 'enemy--attached' : ''} ${enemy.exposedRemaining > 0 ? 'enemy--exposed' : ''}`}
+      style={{
+        left: `${position.x}%`,
+        top: `${position.y}%`,
+        '--runner-delay': `${-(enemy.uid % 7) * 0.08}s`,
+        '--attack-x': enemy.direction === 'left' ? '9px' : enemy.direction === 'right' ? '-9px' : '0px',
+        '--attack-y': enemy.direction === 'rear' ? '-9px' : '0px',
+        '--recoil-x': enemy.direction === 'left' ? '-3px' : enemy.direction === 'right' ? '3px' : '0px',
+        '--recoil-y': enemy.direction === 'rear' ? '3px' : '0px',
+      } as React.CSSProperties}
     >
       <div className="enemy-hp"><i style={{ width: pct(enemy.hp, enemy.maxHp) }} /></div>
       {definition.armored && <span className="armor-badge">БР</span>}
@@ -252,6 +285,22 @@ function Enemy({ game, enemy }: { game: GameState; enemy: EnemyState }) {
       {enemy.carrier && enemy.trophy && <span className="carrier"><TrophyArt id={enemy.trophy} /></span>}
       <img src={definition.sprite} alt={definition.name} draggable={false} />
     </div>
+  );
+}
+
+function EnemyProjectile({ projectile }: { projectile: EnemyProjectileState }) {
+  const position = enemyProjectilePosition(projectile);
+  return (
+    <span
+      className={`enemy-projectile enemy-projectile--${projectile.kind}`}
+      style={{
+        left: `${position.x}%`,
+        top: `${position.y}%`,
+        '--projectile-angle': `${Math.atan2(projectile.toY - projectile.fromY, projectile.toX - projectile.fromX) * 180 / Math.PI}deg`,
+      } as React.CSSProperties}
+    >
+      <i />
+    </span>
   );
 }
 
@@ -271,7 +320,15 @@ function Projectile({ projectile }: { projectile: ProjectileState }) {
   );
 }
 
-function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projectiles: ProjectileState[] }) {
+function CombatEffects({
+  effects,
+  projectiles,
+  enemyProjectiles,
+}: {
+  effects: CombatFx[];
+  projectiles: ProjectileState[];
+  enemyProjectiles: EnemyProjectileState[];
+}) {
   const arcs = effects.filter((effect) => effect.kind === 'coil' && effect.fromX !== undefined && effect.fromY !== undefined);
   const localEffects = effects.filter((effect) => effect.kind !== 'drop');
   return (
@@ -290,6 +347,7 @@ function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projecti
         ))}
       </svg>
       {projectiles.map((projectile) => <Projectile key={projectile.uid} projectile={projectile} />)}
+      {enemyProjectiles.map((projectile) => <EnemyProjectile key={projectile.uid} projectile={projectile} />)}
       {localEffects.map((effect) => (
         <span
           key={effect.uid}
@@ -306,7 +364,11 @@ function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projecti
                   ? '⌁'
                   : effect.kind === 'muzzle'
                     ? '✦'
-                    : '✦'}
+                    : effect.kind === 'enemyMuzzle'
+                      ? '✹'
+                      : effect.kind === 'trainImpact'
+                        ? <>{Array.from({ length: 8 }, (_, index) => <i key={index} style={{ '--spark-index': index } as React.CSSProperties} />)}<em>!</em></>
+                        : '✦'}
           {effect.label && effect.kind !== 'drop' && effect.kind !== 'damage' && <b>{effect.label}</b>}
         </span>
       ))}
@@ -930,10 +992,12 @@ function GameWorld({
   const rumble = Math.round((0.35 + (game.speed - GAME_CONFIG.train.minSpeed)
     / (GAME_CONFIG.train.maxSpeed - GAME_CONFIG.train.minSpeed) * 0.65) * 10) / 10;
 
+  const trainHit = game.locomotive.hit > 0 || game.wagons.some((wagon) => wagon.hit > 0);
+
   return (
     <>
       <main
-        className={`world world--${zone} ${game.phase === 'running' ? 'world--moving' : ''} ${selectedId ? 'world--selecting' : ''} ${inspectedWagon ? 'world--inspecting-wagon' : ''}`}
+        className={`world world--${zone} ${game.phase === 'running' ? 'world--moving' : 'world--paused'} ${trainHit ? 'world--train-hit' : ''} ${selectedId ? 'world--selecting' : ''} ${inspectedWagon ? 'world--inspecting-wagon' : ''}`}
         style={{
           '--track-duration': `${trackDuration}s`,
           '--rumble': rumble,
@@ -944,7 +1008,7 @@ function GameWorld({
           <div className="speed-lines" />
           <section className="battlefield">
             {game.enemies.map((enemy) => <Enemy key={enemy.uid} game={game} enemy={enemy} />)}
-            <CombatEffects effects={game.effects} projectiles={game.projectiles} />
+            <CombatEffects effects={game.effects} projectiles={game.projectiles} enemyProjectiles={game.enemyProjectiles} />
             <div className="train-column">
               <TrainSection
                 game={game}
@@ -973,7 +1037,7 @@ function GameWorld({
         </header>
         <SpeedDial game={game} />
         <ArrivalForecast game={game} />
-        <ThreatIndicator game={game} />
+        <ThreatIndicator game={game} setGame={setGame} />
         <RouteScale game={game} />
         {selectedId && <PlacementPreviewLayer game={game} side={placementTagSide} />}
         {game.messageTime > 0 && <div className="game-message">{game.message}</div>}
@@ -1002,6 +1066,7 @@ export default function App() {
   const [inspectedWagon, setInspectedWagon] = useState<WagonId | null>(null);
   const [recipeBookOpen, setRecipeBookOpen] = useState(false);
   const gameRef = useRef(game);
+  const lastHapticImpact = useRef(0);
   gameRef.current = game;
 
   useEffect(() => {
@@ -1041,6 +1106,14 @@ export default function App() {
   useEffect(() => {
     if (game.selectedStorage !== null) setInspectedWagon(null);
   }, [game.selectedStorage]);
+
+  useEffect(() => {
+    const newestImpact = game.effects.reduce((latest, effect) =>
+      effect.kind === 'trainImpact' ? Math.max(latest, effect.uid) : latest, 0);
+    if (newestImpact <= lastHapticImpact.current) return;
+    lastHapticImpact.current = newestImpact;
+    navigator.vibrate?.([18, 20, 28]);
+  }, [game.effects]);
 
   const openRecipes = useCallback(() => {
     setGame((current) => current.phase === 'running' ? togglePause(current) : current);

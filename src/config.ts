@@ -274,11 +274,11 @@ export const GAME_CONFIG = {
     favorite: TrophyId;
   }>,
   enemies: {
-    hound: { name: 'Костегончая', sprite: '/assets/enemies/hound.png', hp: 72, speed: 0.19, damage: 5, attackRate: 1.35, attackAt: 1, armored: false, xp: 0.15 },
-    flyer: { name: 'Прахокрыл', sprite: '/assets/enemies/flyer.png', hp: 86, speed: 0.155, damage: 6, attackRate: 1.55, attackAt: 1, armored: false, xp: 0.2 },
-    boarder: { name: 'Крюкач', sprite: '/assets/enemies/boarder.png', hp: 126, speed: 0.13, damage: 8, attackRate: 1.25, attackAt: 1, armored: false, xp: 0.3 },
-    blockade: { name: 'Костяной заслон', sprite: '/assets/enemies/blockade.png', hp: 330, speed: 0.083, damage: 13, attackRate: 2.2, attackAt: 1, armored: true, xp: 0.7 },
-    boss: { name: 'Пустынный оссуарий', sprite: '/assets/enemies/boss.png', hp: 900, speed: 0.08, damage: 11, attackRate: 1.8, attackAt: 1, armored: true, xp: 1.2 },
+    hound: { name: 'Костегончая', sprite: '/assets/enemies/hound.png', hp: 72, speed: 0.19, damage: 5, attackRate: 1.35, attackAt: 1, attackType: 'melee', attackWindup: 0.24, projectileDuration: 0, armored: false, xp: 0.15 },
+    flyer: { name: 'Прахокрыл', sprite: '/assets/enemies/flyer.png', hp: 86, speed: 0.155, damage: 6, attackRate: 1.55, attackAt: 0.72, attackType: 'spit', attackWindup: 0.38, projectileDuration: 0.5, armored: false, xp: 0.2 },
+    boarder: { name: 'Крюкач', sprite: '/assets/enemies/boarder.png', hp: 126, speed: 0.13, damage: 8, attackRate: 1.25, attackAt: 1, attackType: 'melee', attackWindup: 0.3, projectileDuration: 0, armored: false, xp: 0.3 },
+    blockade: { name: 'Костяной заслон', sprite: '/assets/enemies/blockade.png', hp: 330, speed: 0.083, damage: 13, attackRate: 2.2, attackAt: 1, attackType: 'melee', attackWindup: 0.42, projectileDuration: 0, armored: true, xp: 0.7 },
+    boss: { name: 'Пустынный оссуарий', sprite: '/assets/enemies/boss.png', hp: 900, speed: 0.08, damage: 11, attackRate: 1.8, attackAt: 0.66, attackType: 'soulBolt', attackWindup: 0.52, projectileDuration: 0.68, armored: true, xp: 1.2 },
   } satisfies Record<EnemyKind, {
     name: string;
     sprite: string;
@@ -287,6 +287,9 @@ export const GAME_CONFIG = {
     damage: number;
     attackRate: number;
     attackAt: number;
+    attackType: 'melee' | 'spit' | 'soulBolt';
+    attackWindup: number;
+    projectileDuration: number;
     armored: boolean;
     xp: number;
   }>,

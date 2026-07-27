@@ -12,7 +12,7 @@ export type PerkId =
   | 'powerBone' | 'powerFang' | 'powerClaw' | 'powerEye' | 'powerHeart' | 'powerCarapace'
   | 'boostMortar' | 'boostCoil' | 'boostHarpoon'
   | 'cargoArmor' | 'engineTuning';
-export type GamePhase = 'briefing' | 'running' | 'paused' | 'perk' | 'victory' | 'defeat';
+export type GamePhase = 'briefing' | 'running' | 'paused' | 'intel' | 'perk' | 'victory' | 'defeat';
 
 export interface TimedTrophy {
   id: TrophyId;
@@ -54,13 +54,14 @@ export interface EnemyState {
   trophy: TrophyId | null;
   wave: number;
   hit: number;
+  attackAnimation: number;
   exposedRemaining: number;
   exposedDamageBonus: number;
 }
 
 export interface CombatFx {
   uid: number;
-  kind: 'coil' | 'mortarBlast' | 'harpoonImpact' | 'drop' | 'impact' | 'cargo' | 'muzzle' | 'damage';
+  kind: 'coil' | 'mortarBlast' | 'harpoonImpact' | 'drop' | 'impact' | 'cargo' | 'muzzle' | 'enemyMuzzle' | 'trainImpact' | 'damage';
   x: number;
   y: number;
   fromX?: number;
@@ -88,6 +89,20 @@ export interface ProjectileState {
   splashRadius: number;
   exposureBonus: number;
   label?: string;
+}
+
+export interface EnemyProjectileState {
+  uid: number;
+  kind: 'spit' | 'soulBolt';
+  sourceUid: number;
+  target: SectionId;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  remaining: number;
+  duration: number;
+  damage: number;
 }
 
 export interface GameState {
@@ -119,6 +134,7 @@ export interface GameState {
   claimedSupplies: number[];
   effects: CombatFx[];
   projectiles: ProjectileState[];
+  enemyProjectiles: EnemyProjectileState[];
   xp: number;
   xpMax: number;
   level: number;

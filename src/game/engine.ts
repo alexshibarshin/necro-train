@@ -2,6 +2,7 @@ import { GAME_CONFIG } from '../config';
 import type {
   CombatFx,
   Direction,
+  EnemyProjectileState,
   EnemyState,
   FuelState,
   GamePhase,
@@ -188,6 +189,16 @@ export function projectilePosition(projectile: ProjectileState) {
   };
 }
 
+export function enemyProjectilePosition(projectile: EnemyProjectileState) {
+  const progress = clamp(1 - projectile.remaining / projectile.duration, 0, 1);
+  const arc = Math.sin(progress * Math.PI) * (projectile.kind === 'spit' ? 5 : 9);
+  return {
+    x: lerp(projectile.fromX, projectile.toX, progress),
+    y: lerp(projectile.fromY, projectile.toY, progress) - arc,
+    progress,
+  };
+}
+
 export function currentThreat(game: GameState) {
   return game.routeWaves.find((wave) => game.distance >= wave.start && game.distance <= wave.end) ?? null;
 }
@@ -334,6 +345,7 @@ export function createInitialGame(
     claimedSupplies: [],
     effects: [],
     projectiles: [],
+    enemyProjectiles: [],
     xp: 0,
     xpMax: GAME_CONFIG.progression.initialXpMax,
     level: 0,
@@ -385,17 +397,17 @@ function damageCargo(game: GameState, rawDamage: number, target: SectionId, show
   const reduction = game.perks.includes('cargoArmor') ? GAME_CONFIG.train.armorReduction : 0;
   const damage = rawDamage * (1 - reduction);
   game.cargo = Math.max(0, game.cargo - damage);
-  section(game, target).hit = 0.25;
+  section(game, target).hit = 0.42;
 
   if (showFx) {
     game.effects.push({
       uid: game.nextUid++,
-      kind: 'cargo',
+      kind: 'trainImpact',
       x: 50,
       y: sectionY(game, target),
       color: '#ff6546',
-      label: `−${Math.ceil(damage)}`,
-      remaining: 0.65,
+      label: `${Math.ceil(damage)} ГРУЗ`,
+      remaining: 0.85,
     });
   }
 
@@ -434,6 +446,7 @@ function spawnPulse(game: GameState, wave: RouteWave, waveIndex: number) {
       trophy,
       wave: waveIndex,
       hit: 0,
+      attackAnimation: 0,
       exposedRemaining: 0,
       exposedDamageBonus: 0,
     });
@@ -461,10 +474,39 @@ function spawnDueWaves(game: GameState, dt: number) {
   });
 }
 
+function launchEnemyProjectile(game: GameState, enemy: EnemyState) {
+  const definition = GAME_CONFIG.enemies[enemy.kind];
+  if (definition.attackType === 'melee') return;
+  const origin = enemyPosition(game, enemy);
+  const duration = definition.projectileDuration;
+  game.enemyProjectiles.push({
+    uid: game.nextUid++,
+    kind: definition.attackType,
+    sourceUid: enemy.uid,
+    target: enemy.target,
+    fromX: origin.x,
+    fromY: origin.y,
+    toX: 50,
+    toY: sectionY(game, enemy.target),
+    remaining: duration,
+    duration,
+    damage: definition.damage,
+  });
+  game.effects.push({
+    uid: game.nextUid++,
+    kind: 'enemyMuzzle',
+    x: origin.x,
+    y: origin.y,
+    color: definition.attackType === 'soulBolt' ? '#d36cff' : '#9cff5c',
+    remaining: 0.42,
+  });
+}
+
 function updateEnemies(game: GameState, dt: number) {
   const survivors: EnemyState[] = [];
   for (const enemy of game.enemies) {
     enemy.hit = Math.max(0, enemy.hit - dt);
+    enemy.attackAnimation = Math.max(0, enemy.attackAnimation - dt);
     enemy.exposedRemaining = Math.max(0, enemy.exposedRemaining - dt);
     if (enemy.exposedRemaining <= 0) enemy.exposedDamageBonus = 0;
     const definition = GAME_CONFIG.enemies[enemy.kind];
@@ -484,7 +526,7 @@ function updateEnemies(game: GameState, dt: number) {
       continue;
     }
 
-    if (!enemy.attached && enemy.progress < 1) {
+    if (!enemy.attached && enemy.progress < definition.attackAt) {
       const speedDelta = Math.max(0, game.speed - GAME_CONFIG.train.baseSpeed);
       const pursuitReduction = clamp(
         speedDelta / (GAME_CONFIG.train.maxSpeed - GAME_CONFIG.train.baseSpeed) * GAME_CONFIG.combat.pursuitSpeedReductionMax,
@@ -493,23 +535,40 @@ function updateEnemies(game: GameState, dt: number) {
       );
       enemy.progress += definition.speed * (1 - pursuitReduction) * dt;
     }
-    enemy.progress = clamp(enemy.progress, -0.1, 1);
+    enemy.progress = clamp(enemy.progress, -0.1, definition.attackAt);
 
     if (enemy.progress >= definition.attackAt) {
-      if (enemy.progress >= 1) {
+      if (definition.attackAt >= 1 && enemy.progress >= 1) {
         enemy.progress = 1;
         enemy.attached = true;
       }
       enemy.attackCooldown -= dt;
       if (enemy.attackCooldown <= 0) {
-        const approachMultiplier = enemy.progress < 1 ? 0.35 : 1;
-        damageCargo(game, definition.damage * approachMultiplier, enemy.target);
+        enemy.attackAnimation = definition.attackType === 'melee' ? 0.36 : 0.5;
+        if (definition.attackType === 'melee') {
+          damageCargo(game, definition.damage, enemy.target);
+        } else {
+          launchEnemyProjectile(game, enemy);
+        }
         enemy.attackCooldown = definition.attackRate;
       }
     }
     survivors.push(enemy);
   }
   game.enemies = survivors;
+}
+
+function updateEnemyProjectiles(game: GameState, dt: number) {
+  const active: EnemyProjectileState[] = [];
+  for (const projectile of game.enemyProjectiles) {
+    projectile.remaining -= dt;
+    if (projectile.remaining > 0) {
+      active.push(projectile);
+      continue;
+    }
+    damageCargo(game, projectile.damage, projectile.target);
+  }
+  game.enemyProjectiles = active;
 }
 
 function sectionFactor(game: GameState, wagon: WagonState, target: SectionId) {
@@ -1128,6 +1187,7 @@ export function stepGame(current: GameState, rawDt: number): GameState {
     activatedWaves: [...current.activatedWaves],
     claimedSupplies: [...current.claimedSupplies],
     projectiles: current.projectiles.map((projectile) => ({ ...projectile })),
+    enemyProjectiles: current.enemyProjectiles.map((projectile) => ({ ...projectile })),
     overflow: current.overflow ? { ...current.overflow } : null,
   };
   const placementScale = game.selectedStorage === null ? 1 : GAME_CONFIG.runtime.placementTimeScale;
@@ -1144,6 +1204,7 @@ export function stepGame(current: GameState, rawDt: number): GameState {
   updateEnemies(game, dt);
   updateWagons(game, dt);
   updateProjectiles(game, dt);
+  updateEnemyProjectiles(game, dt);
   rewardKills(game);
   updateAutoCombat(game, dt);
 

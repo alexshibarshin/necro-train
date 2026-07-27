@@ -37,6 +37,32 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   overflow: hidden;
   background: #a86032;
 }
+.world::after {
+  content: '';
+  position: absolute;
+  z-index: 90;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 52%, transparent 23%, #ff4d2f30 58%, #8c090bd9 118%),
+    linear-gradient(#fff1d724, #ff3e230d);
+}
+.world--train-hit::after { animation: worldDamageFlash .42s ease-out; }
+.world--train-hit .battlefield { animation: battlefieldHitShake .28s cubic-bezier(.2, .9, .3, 1); }
+@keyframes worldDamageFlash {
+  0% { opacity: .95; }
+  22% { opacity: .24; }
+  42% { opacity: .7; }
+  100% { opacity: 0; }
+}
+@keyframes battlefieldHitShake {
+  0%, 100% { translate: 0 0; }
+  18% { translate: -4px 1px; }
+  38% { translate: 4px -2px; }
+  58% { translate: -2px 2px; }
+  78% { translate: 2px 0; }
+}
 
 .world-background {
   --track-tile: calc(min(100vw, 430px) * 2.416);
@@ -107,6 +133,11 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   border-radius: 12px;
   background: #151211bc;
   backdrop-filter: blur(8px);
+}
+.cargo-bar--hit { animation: cargoHit .42s ease-out; }
+@keyframes cargoHit {
+  0%, 45% { border-color: #fff3d9; background: #7a1b15eb; box-shadow: 0 0 18px #ff4a2ddd; }
+  100% { border-color: #c49c6361; }
 }
 .cargo-bar > span { color: #d6ba83; font-size: 16px; }
 .cargo-bar > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -774,6 +805,38 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
 .enemy--attached { animation-duration: .12s; }
 .enemy--hit > img { filter: brightness(2.1) sepia(1) saturate(3) drop-shadow(0 0 7px #fff); }
 @keyframes enemyRun { from { transform: translateY(-2px) rotate(-2deg); } to { transform: translateY(2px) rotate(2deg); } }
+.enemy--windup::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 11%;
+  border: 2px solid #ffcf72;
+  border-radius: 50%;
+  box-shadow: 0 0 11px #ff5d35, inset 0 0 9px #ff9d4c;
+  animation: enemyTelegraph .18s ease-in-out infinite alternate;
+}
+.enemy--ranged.enemy--windup::after {
+  border-color: #dd82ff;
+  box-shadow: 0 0 13px #b83dff, inset 0 0 9px #7af7ff;
+}
+.enemy--windup > img { animation: enemyWindup .22s ease-in-out infinite alternate; }
+.enemy--attacking > img { animation: enemyAttack .34s cubic-bezier(.15, .8, .25, 1); }
+.enemy--ranged.enemy--attacking > img { animation-name: enemyRangedAttack; }
+@keyframes enemyTelegraph { to { scale: 1.2; opacity: .35; } }
+@keyframes enemyWindup {
+  from { transform: translate(0, 0) scale(.98); }
+  to { transform: translate(var(--recoil-x), var(--recoil-y)) scale(1.04); }
+}
+@keyframes enemyAttack {
+  0% { transform: translate(var(--recoil-x), var(--recoil-y)) scale(.96); }
+  38% { transform: translate(var(--attack-x), var(--attack-y)) scale(1.12); filter: brightness(1.7); }
+  100% { transform: translate(0, 0) scale(1); }
+}
+@keyframes enemyRangedAttack {
+  0% { transform: scale(.93); filter: brightness(1.7) drop-shadow(0 0 3px #bd5cff); }
+  28% { transform: scale(1.12); filter: brightness(2.2) drop-shadow(0 0 11px #d15cff); }
+  100% { transform: translate(var(--recoil-x), var(--recoil-y)) scale(1); }
+}
 .enemy-hp {
   position: absolute;
   z-index: 3;
@@ -899,6 +962,62 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   border-left: 10px solid #ffbf77;
 }
 
+.enemy-projectile {
+  position: absolute;
+  z-index: 30;
+  width: 30px;
+  height: 12px;
+  translate: -50% -50%;
+  rotate: var(--projectile-angle);
+  pointer-events: none;
+}
+.enemy-projectile::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 45%;
+  width: 25px;
+  height: 5px;
+  translate: 0 -50%;
+  border-radius: 50%;
+  opacity: .8;
+}
+.enemy-projectile > i {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 11px;
+  height: 11px;
+  translate: 0 -50%;
+  border-radius: 50%;
+}
+.enemy-projectile--spit::before {
+  background: linear-gradient(90deg, transparent, #b8ff4a);
+  box-shadow: 0 0 7px #72ff3e;
+}
+.enemy-projectile--spit > i {
+  background: radial-gradient(circle at 35% 30%, #f4ffb0, #8dda30 45%, #326417 76%);
+  box-shadow: 0 0 10px #9cff43;
+}
+.enemy-projectile--soulBolt {
+  width: 38px;
+  height: 16px;
+}
+.enemy-projectile--soulBolt::before {
+  width: 34px;
+  height: 8px;
+  background: linear-gradient(90deg, transparent, #8f49ff, #ef8cff);
+  box-shadow: 0 0 10px #a849ff;
+}
+.enemy-projectile--soulBolt > i {
+  width: 16px;
+  height: 16px;
+  background: radial-gradient(circle, #fff5ff 0 14%, #ec91ff 26%, #8e36de 58%, transparent 72%);
+  box-shadow: 0 0 13px #ca52ff;
+  animation: soulBoltPulse .12s ease-in-out infinite alternate;
+}
+@keyframes soulBoltPulse { to { scale: 1.22; filter: brightness(1.35); } }
+
 .combat-fx {
   position: absolute;
   z-index: 31;
@@ -938,6 +1057,12 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
 @keyframes damageFloat { to { translate: -50% -28px; opacity: 0; scale: 1.12; } }
 .combat-fx--muzzle { animation: muzzle .25s ease-out forwards; }
 @keyframes muzzle { to { scale: 2.2; opacity: 0; rotate: 45deg; } }
+.combat-fx--enemyMuzzle { animation: enemyMuzzle .4s ease-out forwards; }
+@keyframes enemyMuzzle {
+  0% { scale: .35; opacity: 1; }
+  45% { scale: 1.8; opacity: 1; }
+  100% { scale: 2.5; rotate: 35deg; opacity: 0; }
+}
 .combat-fx--harpoonImpact { animation: harpoonHit .42s ease-out forwards; }
 @keyframes harpoonHit { to { scale: 2; opacity: 0; } }
 .combat-fx--mortarBlast {
@@ -975,6 +1100,81 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
     transform: rotate(var(--angle)) translateX(38px) scale(.2);
     opacity: 0;
   }
+}
+.combat-fx--trainImpact {
+  z-index: 38;
+  width: 48px;
+  height: 48px;
+}
+.combat-fx--trainImpact::before,
+.combat-fx--trainImpact::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 3px solid #fff0c4;
+  border-radius: 50%;
+  box-shadow: 0 0 13px #ff382d;
+  animation: trainImpactRing .48s ease-out forwards;
+}
+.combat-fx--trainImpact::after {
+  inset: 13px;
+  border-width: 2px;
+  animation-delay: .06s;
+}
+.combat-fx--trainImpact > em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff5d6;
+  font-size: 24px;
+  font-style: normal;
+  text-shadow: 0 0 8px #ff2e24;
+  animation: trainImpactCore .45s ease-out forwards;
+}
+.combat-fx--trainImpact > i {
+  --angle: calc(var(--spark-index) * 45deg);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 3px;
+  border-radius: 3px;
+  background: #ffd59a;
+  box-shadow: 0 0 6px #ff3a27;
+  animation: trainImpactSpark .52s ease-out forwards;
+}
+.combat-fx--trainImpact > b {
+  bottom: 95%;
+  padding: 3px 6px;
+  border: 1px solid #ff8d6d;
+  background: #5b1714ed;
+  color: #fff1d7;
+  font-size: 10px;
+  box-shadow: 0 2px 7px #000b;
+  animation: impactLabel .8s ease-out forwards;
+}
+@keyframes trainImpactRing { to { scale: 2.15; opacity: 0; } }
+@keyframes trainImpactCore { to { scale: 1.65; opacity: 0; } }
+@keyframes trainImpactSpark {
+  to { transform: rotate(var(--angle)) translateX(42px) scaleX(.35); opacity: 0; }
+}
+@keyframes impactLabel { to { translate: -50% -24px; opacity: 0; } }
+
+.world--paused .enemy,
+.world--paused .enemy > img,
+.world--paused .enemy::after,
+.world--paused .projectile,
+.world--paused .enemy-projectile,
+.world--paused .enemy-projectile > i,
+.world--paused .combat-fx,
+.world--paused .combat-fx::before,
+.world--paused .combat-fx::after,
+.world--paused .combat-fx > i,
+.world--paused .combat-fx > em,
+.world--paused .combat-fx > b,
+.world--paused .shot-line--coil {
+  animation-play-state: paused !important;
 }
 
 .loot-drop-layer {
