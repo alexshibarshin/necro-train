@@ -25,6 +25,7 @@ import type {
   GameState,
   PerkId,
   ProjectileState,
+  RecipeId,
   SectionId,
   TrophyId,
   WagonId,
@@ -75,7 +76,7 @@ function Slot({
   const trophy = GAME_CONFIG.trophies.definitions[item.id];
   return (
     <span
-      className={`mechanic-slot ${fuel ? 'mechanic-slot--fuel' : ''}`}
+      className={`mechanic-slot ${previewId ? 'mechanic-slot--preview' : ''} ${fuel ? 'mechanic-slot--fuel' : ''}`}
       style={{ '--slot-color': trophy.color, '--remaining': pct(item.remaining, item.max) } as React.CSSProperties}
     >
       <TrophyArt id={item.id} />
@@ -129,6 +130,18 @@ function SpeedDial({ game }: { game: GameState }) {
       </svg>
       <b>{Math.round(game.speed)}</b>
       <small>КМ/Ч</small>
+      <em>{zone === 'green' ? 'МЕНЬШЕ ВРЕМЕНИ ПОД АТАКОЙ' : zone === 'red' ? `ГРУЗ −${GAME_CONFIG.train.overspeedCargoDamagePerSec}/С` : 'РАЗГОНИТЕСЬ ДО ЗЕЛЁНОЙ'}</em>
+    </div>
+  );
+}
+
+function ArrivalForecast({ game }: { game: GameState }) {
+  const projectedArrival = game.elapsed + Math.max(0, game.totalDistance - game.distance) / Math.max(1, game.speed);
+  const onTime = projectedArrival <= GAME_CONFIG.meta.targetTimeSec;
+  return (
+    <div className={`arrival-forecast ${onTime ? 'arrival-forecast--ok' : 'arrival-forecast--late'}`}>
+      <i>{onTime ? '★' : '!'}</i>
+      <span><small>ПРОГНОЗ ФИНИША</small><b>{formatTime(projectedArrival)} / {formatTime(GAME_CONFIG.meta.targetTimeSec)}</b></span>
     </div>
   );
 }
@@ -179,18 +192,48 @@ function RouteScale({ game }: { game: GameState }) {
 }
 
 function ThreatIndicator({ game }: { game: GameState }) {
+  const [open, setOpen] = useState(false);
   const wave = relevantThreat(game);
   if (!wave) return null;
   const active = game.distance >= wave.start && game.distance <= wave.end;
   const meters = active ? wave.end - game.distance : wave.start - game.distance;
   if (!active && meters > 650) return null;
   const enemy = GAME_CONFIG.enemies[wave.groups[0].kind];
+  const kinds = [...new Set(wave.groups.map((group) => group.kind))];
   return (
-    <div className={`threat-indicator threat-indicator--${wave.direction} ${active ? 'threat-indicator--active' : ''}`}>
+    <>
+    <button
+      className={`threat-indicator threat-indicator--${wave.direction} ${active ? 'threat-indicator--active' : ''}`}
+      onClick={() => setOpen((value) => !value)}
+      aria-label={`Разведданные: ${wave.name}`}
+    >
       <span><img src={enemy.sprite} alt="" /></span>
       <i>{directionSymbol(wave.direction)}</i>
       <b>{active ? 'АТАКА' : `${Math.max(0, Math.ceil(meters))} М`}</b>
-    </div>
+    </button>
+    {open && (
+      <aside className="threat-tooltip">
+        <button onClick={() => setOpen(false)} aria-label="Закрыть">×</button>
+        <small>{active ? 'ТЕКУЩАЯ АТАКА' : 'СЛЕДУЮЩАЯ АТАКА'} · {directionLabel(wave.direction)}</small>
+        <h3>{wave.name}</h3>
+        {kinds.map((kind) => {
+          const data = GAME_CONFIG.enemies[kind];
+          const hint = data.armored
+            ? 'БРОНЯ · гарпун наносит повышенный урон'
+            : kind === 'hound' || kind === 'flyer'
+              ? 'БЫСТРАЯ ЦЕЛЬ · катушка быстро меняет цель'
+              : 'ЖИВУЧАЯ ЦЕЛЬ · сфокусируйте огонь';
+          return (
+            <span key={kind}>
+              <img src={data.sprite} alt="" />
+              <b>{data.name}</b>
+              <em>{hint}</em>
+            </span>
+          );
+        })}
+      </aside>
+    )}
+    </>
   );
 }
 
@@ -203,6 +246,7 @@ function Enemy({ game, enemy }: { game: GameState; enemy: EnemyState }) {
       style={{ left: `${position.x}%`, top: `${position.y}%`, '--runner-delay': `${-(enemy.uid % 7) * 0.08}s` } as React.CSSProperties}
     >
       <div className="enemy-hp"><i style={{ width: pct(enemy.hp, enemy.maxHp) }} /></div>
+      {definition.armored && <span className="armor-badge">БР</span>}
       {enemy.carrier && enemy.trophy && <span className="carrier"><TrophyArt id={enemy.trophy} /></span>}
       <img src={definition.sprite} alt={definition.name} draggable={false} />
     </div>
@@ -220,7 +264,7 @@ function Projectile({ projectile }: { projectile: ProjectileState }) {
         '--projectile-angle': `${Math.atan2(projectile.toY - projectile.fromY, projectile.toX - projectile.fromX) * 180 / Math.PI}deg`,
       } as React.CSSProperties}
     >
-      {projectile.kind === 'mortar' ? '●' : '➤'}
+      {projectile.kind === 'mortar' ? '●' : <><i /><b /></>}
     </span>
   );
 }
@@ -249,7 +293,9 @@ function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projecti
           className={`combat-fx combat-fx--${effect.kind}`}
           style={{ left: `${effect.x}%`, top: `${effect.y}%`, '--fx-color': effect.color } as React.CSSProperties}
         >
-          {effect.kind === 'drop'
+          {effect.kind === 'damage'
+            ? <b>−{effect.label}</b>
+            : effect.kind === 'drop'
             ? effect.label
             : effect.kind === 'coil'
               ? 'ϟ'
@@ -260,7 +306,7 @@ function CombatEffects({ effects, projectiles }: { effects: CombatFx[]; projecti
                   : effect.kind === 'muzzle'
                     ? '✦'
                     : '✦'}
-          {effect.label && effect.kind !== 'drop' && <b>{effect.label}</b>}
+          {effect.label && effect.kind !== 'drop' && effect.kind !== 'damage' && <b>{effect.label}</b>}
         </span>
       ))}
     </>
@@ -289,6 +335,8 @@ function TrainSection({
   const selectedId = game.selectedStorage === null ? null : game.storage[game.selectedStorage];
   const preview = selectedId ? previewPlacement(game, selectedId, id) : null;
   const emptyIndex = slots.indexOf(null);
+  const duplicateIndex = selectedId ? slots.findIndex((slot) => slot?.id === selectedId) : -1;
+  const previewSlotIndex = duplicateIndex >= 0 ? duplicateIndex : emptyIndex;
   const recipe = isLoco ? null : activeRecipe(game, wagon!);
   const readout = wagon ? wagonReadout(game, wagon) : null;
   const sectorHalfRadians = readout ? readout.arc / 2 * Math.PI / 180 : 0;
@@ -335,10 +383,13 @@ function TrainSection({
             key={slotIndex}
             item={slot}
             fuel={isLoco}
-            previewId={selectedId && preview?.canAccept && slotIndex === emptyIndex ? selectedId : undefined}
+            previewId={selectedId && preview?.canAccept && slotIndex === previewSlotIndex ? selectedId : undefined}
           />
         ))}
       </span>
+      {wagon && readout && readout.efficiency < 1 && !wagon.slots.some(Boolean) && (
+        <span className="empty-wagon-warning">НЕТ ОСТАНКОВ · {Math.round(readout.efficiency * 100)}%</span>
+      )}
       {recipe && <span className="recipe-badge"><i>✦</i><b>{recipe.name}</b></span>}
     </button>
   );
@@ -376,23 +427,56 @@ function PlacementPreviewLayer({ game, side }: { game: GameState; side: 'left' |
   );
 }
 
-function RecipeLedger({ game }: { game: GameState }) {
+function RecipeLedger({ game, onOpen }: { game: GameState; onOpen: () => void }) {
   if (!game.unlockedRecipes.length) return <span className="recipe-empty">РЕЦЕПТЫ: 0</span>;
+  const visible = game.unlockedRecipes.slice(-2);
+  const hiddenCount = game.unlockedRecipes.length - visible.length;
   return (
-    <div className="recipe-ledger">
-      {game.unlockedRecipes.map((id) => {
-        const recipe = GAME_CONFIG.recipes.definitions[id];
-        return (
-          <span key={id} title={`${recipe.name}: ${recipe.effect}`}>
-            {recipe.pair.map((trophyId) => (
-              <i key={trophyId} style={{ '--chip-color': GAME_CONFIG.trophies.definitions[trophyId].color } as React.CSSProperties}>
-                {GAME_CONFIG.trophies.definitions[trophyId].symbol}
-              </i>
-            ))}
-            <b>{recipe.name}</b>
-          </span>
-        );
-      })}
+    <button className="recipe-summary" onClick={onOpen} aria-label={`Открыть рецепты: ${game.unlockedRecipes.length}`}>
+      <small>РЕЦЕПТЫ</small>
+      <span>
+        {visible.map((id) => {
+          const recipe = GAME_CONFIG.recipes.definitions[id];
+          return (
+            <i key={id}>
+              <em><TrophyArt id={recipe.pair[0]} /><TrophyArt id={recipe.pair[1]} /></em>
+              <b>{recipe.name}</b>
+            </i>
+          );
+        })}
+        {hiddenCount > 0 && <strong>+{hiddenCount}</strong>}
+      </span>
+    </button>
+  );
+}
+
+function RecipeBookModal({ game, onClose }: { game: GameState; onClose: () => void }) {
+  return (
+    <div className="modal recipe-book-modal">
+      <header>
+        <span><small>БОЙ ПРИОСТАНОВЛЕН</small><h2>Открытые рецепты</h2><p>Соедините два останка в одном вагоне.</p></span>
+        <button onClick={onClose} aria-label="Закрыть рецепты">×</button>
+      </header>
+      <div className="recipe-book-list">
+        {game.unlockedRecipes.map((id: RecipeId) => {
+          const recipe = GAME_CONFIG.recipes.definitions[id];
+          return (
+            <article key={id}>
+              <div>
+                <i><TrophyArt id={recipe.pair[0]} /></i>
+                <em>+</em>
+                <i><TrophyArt id={recipe.pair[1]} /></i>
+              </div>
+              <span>
+                <small>РЕЦЕПТ</small>
+                <b>{recipe.name}</b>
+                <p>{recipe.effect}</p>
+              </span>
+            </article>
+          );
+        })}
+      </div>
+      <button className="primary-button" onClick={onClose}><span>ПРОДОЛЖИТЬ БОЙ</span><b>▶</b></button>
     </div>
   );
 }
@@ -419,14 +503,22 @@ function SelectionDrawer({
   );
 }
 
-function TrophyStorage({ game, setGame }: { game: GameState; setGame: React.Dispatch<React.SetStateAction<GameState>> }) {
+function TrophyStorage({
+  game,
+  setGame,
+  onOpenRecipes,
+}: {
+  game: GameState;
+  setGame: React.Dispatch<React.SetStateAction<GameState>>;
+  onOpenRecipes: () => void;
+}) {
   const selected = game.selectedStorage === null ? null : game.storage[game.selectedStorage];
   if (selected) return <SelectionDrawer game={game} id={selected} setGame={setGame} />;
   return (
     <section className={`storage ${game.overflow ? 'storage--overflow' : ''}`}>
       <header className="storage-header">
         <span><b>ТРОФЕИ</b><small>ТАП → ВАГОН ИЛИ ТОПКА</small></span>
-        <RecipeLedger game={game} />
+        <RecipeLedger game={game} onOpen={onOpenRecipes} />
       </header>
       {game.overflow && (
         <div className="overflow-card">
@@ -538,6 +630,12 @@ function BriefingWagonTooltip({ game, id, onClose }: { game: GameState; id: Wago
         <button onClick={onClose} aria-label="Закрыть">×</button>
         <header><img src={definition.sprite} alt="" /><span><small>{definition.role}</small><b>{definition.name}</b><p>{definition.summary}</p></span></header>
         <strong>{definition.pattern}</strong>
+        <div className="briefing-aim-preview">
+          <svg viewBox="-52 -52 104 104" aria-hidden="true" style={{ rotate: `${definition.defaultAimAngle}deg` }}>
+            <path d={`M 0 0 L 48 ${-Math.tan(definition.arcDegrees / 2 * Math.PI / 180) * 48} A 48 48 0 0 1 48 ${Math.tan(definition.arcDegrees / 2 * Math.PI / 180) * 48} Z`} />
+          </svg>
+          <span><small>НАПРАВЛЕНИЕ ПО УМОЛЧАНИЮ</small><b>{definition.defaultAimAngle === 90 ? 'В ХВОСТ' : definition.defaultAimAngle === 180 ? 'ЛЕВЫЙ БОРТ' : 'ПРАВЫЙ БОРТ'}</b></span>
+        </div>
         <div className="wagon-stats">
           <span><small>УРОН</small><b>{readout.damage}</b></span>
           <span><small>ВЫСТРЕЛ</small><b>{readout.rate} С</b></span>
@@ -548,6 +646,34 @@ function BriefingWagonTooltip({ game, id, onClose }: { game: GameState; id: Wago
       </aside>
     </div>
   );
+}
+
+function PerkVisual({ id }: { id: PerkId }) {
+  const recipe = (Object.keys(GAME_CONFIG.recipes.perkFor) as RecipeId[])
+    .find((recipeId) => GAME_CONFIG.recipes.perkFor[recipeId] === id);
+  if (recipe) {
+    const pair = GAME_CONFIG.recipes.definitions[recipe].pair;
+    return <i className="perk-art perk-art--recipe"><TrophyArt id={pair[0]} /><em>+</em><TrophyArt id={pair[1]} /></i>;
+  }
+  const trophyFor: Partial<Record<PerkId, TrophyId>> = {
+    powerBone: 'bone',
+    powerFang: 'fang',
+    powerClaw: 'claw',
+    powerEye: 'eye',
+    powerHeart: 'heart',
+    powerCarapace: 'carapace',
+  };
+  if (trophyFor[id]) return <i className="perk-art"><TrophyArt id={trophyFor[id]!} /></i>;
+  const wagonFor: Partial<Record<PerkId, WagonId>> = {
+    boostMortar: 'mortar',
+    boostCoil: 'coil',
+    boostHarpoon: 'harpoon',
+    affinityMortarBone: 'mortar',
+    affinityCoilEye: 'coil',
+    affinityHarpoonFang: 'harpoon',
+  };
+  if (wagonFor[id]) return <i className="perk-art perk-art--wagon"><img src={GAME_CONFIG.wagons[wagonFor[id]!].sprite} alt="" /></i>;
+  return <i>{GAME_CONFIG.progression.perks[id].icon}</i>;
 }
 
 function PerkModal({ game, setGame }: { game: GameState; setGame: React.Dispatch<React.SetStateAction<GameState>> }) {
@@ -561,7 +687,7 @@ function PerkModal({ game, setGame }: { game: GameState; setGame: React.Dispatch
           const perk = GAME_CONFIG.progression.perks[id];
           return (
             <button key={id} onClick={() => setGame((current) => choosePerk(current, id))}>
-              <i>{perk.icon}</i>
+              <PerkVisual id={id} />
               <span><small>{perk.tag}</small><b>{perk.name}</b><p>{perk.description}</p></span>
               <strong>›</strong>
             </button>
@@ -642,6 +768,9 @@ function WagonInspector({
         <span>СЕКТОР {readout.arc}° · ЦЕЛЕЙ {readout.targets}</span>
         <b>★ {favorite.short}: {favorite.effect} ×2</b>
       </footer>
+      {readout.efficiency < 1 && !wagon.slots.some(Boolean) && (
+        <p className="wagon-efficiency-warning">Без останков: {Math.round(readout.efficiency * 100)}% урона</p>
+      )}
     </aside>
   );
 }
@@ -659,11 +788,13 @@ function GameWorld({
   setGame,
   inspectedWagon,
   setInspectedWagon,
+  onOpenRecipes,
 }: {
   game: GameState;
   setGame: React.Dispatch<React.SetStateAction<GameState>>;
   inspectedWagon: WagonId | null;
   setInspectedWagon: React.Dispatch<React.SetStateAction<WagonId | null>>;
+  onOpenRecipes: () => void;
 }) {
   const selectedId = game.selectedStorage === null ? null : game.storage[game.selectedStorage];
   const placementThreat = relevantThreat(game);
@@ -715,6 +846,7 @@ function GameWorld({
           <div className="level-chip"><small>УР.</small><b>{game.level + 1}</b><i><em style={{ width: pct(game.xp, game.xpMax) }} /></i></div>
         </header>
         <SpeedDial game={game} />
+        <ArrivalForecast game={game} />
         <ThreatIndicator game={game} />
         <RouteScale game={game} />
         {selectedId && <PlacementPreviewLayer game={game} side={placementTagSide} />}
@@ -724,7 +856,7 @@ function GameWorld({
           <WagonInspector game={game} id={inspectedWagon} onClose={() => setInspectedWagon(null)} />
         )}
       </main>
-      <TrophyStorage game={game} setGame={setGame} />
+      <TrophyStorage game={game} setGame={setGame} onOpenRecipes={onOpenRecipes} />
     </>
   );
 }
@@ -732,6 +864,7 @@ function GameWorld({
 export default function App() {
   const [game, setGame] = useState<GameState>(() => createInitialGame());
   const [inspectedWagon, setInspectedWagon] = useState<WagonId | null>(null);
+  const [recipeBookOpen, setRecipeBookOpen] = useState(false);
   const gameRef = useRef(game);
   gameRef.current = game;
 
@@ -767,21 +900,43 @@ export default function App() {
   }, [game.selectedStorage]);
 
   const overlay = useMemo(() => {
+    if (recipeBookOpen) {
+      return <RecipeBookModal game={game} onClose={() => {
+        setRecipeBookOpen(false);
+        setGame((current) => current.phase === 'paused' ? togglePause(current) : current);
+      }} />;
+    }
     if (game.phase === 'briefing') return <Briefing game={game} setGame={setGame} />;
     if (game.phase === 'perk') return <PerkModal game={game} setGame={setGame} />;
     if (game.phase === 'paused') return <PauseModal game={game} setGame={setGame} />;
     if (game.phase === 'victory' || game.phase === 'defeat') return <EndModal game={game} setGame={setGame} />;
     return null;
-  }, [game]);
+  }, [game, recipeBookOpen]);
+
+  const cancelPlacementOnBlankTap = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (game.selectedStorage === null || event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('button, a, input, select, textarea, [role="button"]')) return;
+    setGame((current) => current.selectedStorage === null
+      ? current
+      : { ...current, selectedStorage: null });
+  };
 
   return (
     <div className="app-shell">
-      <div className={`game-frame ${game.selectedStorage !== null ? 'game-frame--placing' : ''}`}>
+      <div
+        className={`game-frame ${game.selectedStorage !== null ? 'game-frame--placing' : ''}`}
+        onPointerDown={cancelPlacementOnBlankTap}
+      >
         <GameWorld
           game={game}
           setGame={setGame}
           inspectedWagon={inspectedWagon}
           setInspectedWagon={setInspectedWagon}
+          onOpenRecipes={() => {
+            setGame((current) => current.phase === 'running' ? togglePause(current) : current);
+            setRecipeBookOpen(true);
+          }}
         />
         {overlay}
       </div>

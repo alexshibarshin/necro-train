@@ -202,17 +202,111 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   letter-spacing: .12em;
   text-align: center;
 }
+.speed-dial > em {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  width: 150px;
+  translate: -50%;
+  color: #b9a586;
+  font-size: 6px;
+  font-style: normal;
+  font-weight: 950;
+  letter-spacing: .06em;
+  text-align: center;
+  text-shadow: 0 2px 3px #000;
+}
 .speed-dial--green > b { color: #bff7b4; }
+.speed-dial--green > em { color: #9be592; }
 .speed-dial--red > b { color: #ff9d8b; }
+.speed-dial--red > em { color: #ff9d8b; }
+
+.arrival-forecast {
+  position: absolute;
+  z-index: 57;
+  top: 119px;
+  left: 50%;
+  min-width: 126px;
+  padding: 4px 7px;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #7dba8466;
+  border-radius: 8px;
+  background: #132019dd;
+  pointer-events: none;
+  box-shadow: 0 4px 8px #0008;
+}
+.arrival-forecast > i {
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #376b42;
+  color: #d8ffd4;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 950;
+}
+.arrival-forecast > span { display: flex; flex-direction: column; }
+.arrival-forecast small { color: #87ad8a; font-size: 5px; font-weight: 950; letter-spacing: .08em; }
+.arrival-forecast b { color: #d8f5d7; font-size: 8px; }
+.arrival-forecast--late { border-color: #df665d78; background: #321615e8; }
+.arrival-forecast--late > i { background: #9e332d; color: white; }
+.arrival-forecast--late small { color: #d88a82; }
+.arrival-forecast--late b { color: #ffc1b7; }
 
 .threat-indicator {
   position: absolute;
   z-index: 58;
   width: 54px;
   height: 67px;
-  pointer-events: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
   filter: drop-shadow(0 5px 7px #000b);
 }
+.threat-tooltip {
+  position: absolute;
+  z-index: 125;
+  top: 174px;
+  right: 8px;
+  left: 44px;
+  padding: 11px;
+  border: 1px solid #d89b5d88;
+  border-radius: 13px;
+  background: #171311f2;
+  box-shadow: 0 10px 25px #000c;
+}
+.threat-tooltip > button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #9e85665c;
+  border-radius: 8px;
+  background: #211b17;
+  color: #dac8ad;
+  font-size: 18px;
+}
+.threat-tooltip > small { color: #dc9d62; font-size: 7px; font-weight: 950; letter-spacing: .08em; }
+.threat-tooltip h3 { margin: 2px 34px 8px 0; color: #fff0d2; font-size: 15px; }
+.threat-tooltip > span {
+  min-height: 49px;
+  padding: 4px 0;
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  border-top: 1px solid #ffffff12;
+}
+.threat-tooltip > span img { grid-row: 1 / 3; width: 42px; height: 42px; object-fit: contain; }
+.threat-tooltip > span b { color: #f1daba; font-size: 10px; }
+.threat-tooltip > span em { color: #aa9f90; font-size: 8px; font-style: normal; line-height: 1.2; }
 .threat-indicator > span {
   position: absolute;
   top: 0;
@@ -528,10 +622,24 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
 }
 .recipe-badge i { font-size: 7px; font-style: normal; }
 .recipe-badge b { font-size: 6px; }
+.empty-wagon-warning {
+  position: absolute;
+  z-index: 9;
+  right: 2px;
+  bottom: 6px;
+  padding: 2px 4px;
+  border: 1px solid #d46f5e;
+  border-radius: 5px;
+  background: #351713e8;
+  color: #ffb0a1;
+  font-size: 6px;
+  font-weight: 950;
+  white-space: nowrap;
+}
 
 .range-overlay {
   position: absolute;
-  z-index: 0;
+  z-index: 6;
   top: 21%;
   left: 50%;
   width: var(--range-size);
@@ -540,13 +648,13 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   transform: rotate(var(--aim-angle));
   transform-origin: 0 50%;
   overflow: visible;
-  opacity: .9;
+  opacity: .8;
   pointer-events: none;
   transition: transform .05s linear;
 }
 .range-overlay path {
-  fill: #6fffd266;
-  stroke: #8affdfd1;
+  fill: #6fffd252;
+  stroke: #8affdfb8;
   stroke-width: 1.25;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
@@ -665,6 +773,22 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   background: #2b1412bc;
 }
 .enemy-hp > i { display: block; height: 100%; background: linear-gradient(90deg, #d34b3e, #ffab66); }
+.armor-badge {
+  position: absolute;
+  z-index: 5;
+  top: 7px;
+  left: 3px;
+  min-width: 18px;
+  padding: 2px 3px;
+  border: 1px solid #d2e4d3;
+  border-radius: 5px 5px 8px 8px;
+  background: #324139e8;
+  color: #eef8ea;
+  font-size: 6px;
+  font-weight: 950;
+  text-align: center;
+  box-shadow: 0 2px 5px #000a;
+}
 .carrier {
   position: absolute;
   z-index: 4;
@@ -718,11 +842,30 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   box-shadow: 0 0 12px #ff8e37;
 }
 .projectile--harpoon {
-  color: #ffb190;
-  font-size: 20px;
-  font-weight: 950;
+  width: 34px;
+  height: 10px;
   rotate: var(--projectile-angle);
-  filter: drop-shadow(0 0 4px #ff5a3e);
+  filter: drop-shadow(0 0 5px #ff5a3e) drop-shadow(0 1px #2c110e);
+}
+.projectile--harpoon > i {
+  position: absolute;
+  top: 3px;
+  left: 1px;
+  width: 27px;
+  height: 4px;
+  border-radius: 3px 0 0 3px;
+  background: linear-gradient(#fff0cc, #b65d39 58%, #4b2118);
+  box-shadow: inset 0 1px #fff7d2;
+}
+.projectile--harpoon > b {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 10px solid #ffbf77;
 }
 
 .combat-fx {
@@ -748,6 +891,20 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   font-size: 7px;
   white-space: nowrap;
 }
+.combat-fx--damage {
+  z-index: 35;
+  animation: damageFloat .72s ease-out forwards;
+}
+.combat-fx--damage > b {
+  bottom: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff0c7;
+  font-size: 13px;
+  text-shadow: 0 1px 2px #000, 0 0 5px #ffb95d;
+}
+@keyframes damageFloat { to { translate: -50% -28px; opacity: 0; scale: 1.12; } }
 .combat-fx--drop { animation: dropFloat .85s ease-out forwards; }
 @keyframes dropFloat { to { translate: -50% -110%; opacity: 0; scale: 1.4; } }
 .combat-fx--muzzle { animation: muzzle .25s ease-out forwards; }
@@ -941,30 +1098,124 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
 .overflow-card b { color: #ffb09e; font-size: 8px; }
 .overflow-card span { color: white; font-weight: 950; }
 
-.recipe-empty { color: #887e73; font-size: 7px; font-weight: 850; }
-.recipe-ledger { display: flex; gap: 4px; }
-.recipe-ledger > span {
-  height: 22px;
-  padding: 2px 4px;
+.recipe-empty {
+  align-self: center;
+  color: #887e73;
+  font-size: 7px;
+  font-weight: 850;
+}
+.recipe-summary {
+  max-width: 232px;
+  height: 26px;
+  padding: 2px 5px;
   display: flex;
   align-items: center;
-  gap: 2px;
-  border: 1px solid #9d69ad6b;
-  border-radius: 6px;
+  gap: 5px;
+  border: 1px solid #9d69ad7a;
+  border-radius: 7px;
   background: #25172a;
+  color: inherit;
+  overflow: hidden;
 }
-.recipe-ledger i {
-  width: 13px;
-  height: 13px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--chip-color);
-  border-radius: 3px;
-  color: var(--chip-color);
-  font-size: 6px;
+.recipe-summary > small { color: #bc87ca; font-size: 6px; font-weight: 950; letter-spacing: .05em; }
+.recipe-summary > span {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.recipe-summary > span > i {
+  min-width: 60px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
   font-style: normal;
 }
-.recipe-ledger b { color: #e6b4f2; font-size: 6px; }
+.recipe-summary em {
+  position: relative;
+  width: 25px;
+  height: 20px;
+  font-style: normal;
+}
+.recipe-summary em .trophy-art {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.recipe-summary em .trophy-art:first-child { top: 0; left: 0; }
+.recipe-summary em .trophy-art:last-child { right: 0; bottom: 0; }
+.recipe-summary i > b {
+  max-width: 34px;
+  overflow: hidden;
+  color: #e6b4f2;
+  font-size: 6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recipe-summary strong { color: #f0baff; font-size: 7px; }
+.recipe-summary:active { scale: .97; filter: brightness(1.2); }
+
+.recipe-book-modal {
+  padding: max(18px, env(safe-area-inset-top)) 13px max(18px, env(safe-area-inset-bottom));
+}
+.recipe-book-modal > header {
+  display: grid;
+  grid-template-columns: 1fr 40px;
+  align-items: start;
+  gap: 8px;
+}
+.recipe-book-modal > header small { color: #bc87ca; font-size: 7px; font-weight: 950; letter-spacing: .1em; }
+.recipe-book-modal > header h2 { margin: 3px 0 0; color: #fff0d1; font: 800 24px/1.08 Georgia, serif; }
+.recipe-book-modal > header p { margin: 5px 0 0; color: #a99b8a; font-size: 10px; }
+.recipe-book-modal > header > button {
+  width: 40px;
+  height: 40px;
+  border: 1px solid #b9a98f66;
+  border-radius: 10px;
+  background: #171311;
+  color: #eadcc5;
+  font-size: 22px;
+}
+.recipe-book-list {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.recipe-book-list article {
+  min-height: 86px;
+  padding: 9px 10px;
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #9d69ad6b;
+  border-radius: 13px;
+  background: linear-gradient(120deg, #2a1a2e, #171210);
+}
+.recipe-book-list article > div {
+  display: grid;
+  grid-template-columns: 42px 12px 42px;
+  align-items: center;
+}
+.recipe-book-list article > div > i {
+  width: 42px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #c58ad363;
+  border-radius: 9px;
+  background: #1a131c;
+  font-style: normal;
+}
+.recipe-book-list article .trophy-art { width: 40px; height: 46px; object-fit: contain; }
+.recipe-book-list article > div > em { color: #f0baff; font-size: 14px; font-style: normal; font-weight: 950; text-align: center; }
+.recipe-book-list article > span { min-width: 0; display: flex; flex-direction: column; }
+.recipe-book-list article small { color: #bc87ca; font-size: 7px; font-weight: 950; letter-spacing: .08em; }
+.recipe-book-list article b { margin-top: 2px; color: #fff0d1; font-size: 14px; }
+.recipe-book-list article p { margin: 4px 0 0; color: #d3c7d5; font-size: 9px; line-height: 1.25; }
+.recipe-book-modal > .primary-button { margin-top: 14px; }
 
 .selection-drawer {
   height: 112px;
@@ -1213,6 +1464,29 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   color: #e7bd7c;
   font-size: 9px;
 }
+.briefing-aim-preview {
+  min-height: 74px;
+  padding: 6px 9px;
+  display: grid;
+  grid-template-columns: 68px 1fr;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid color-mix(in srgb, var(--wagon-color) 48%, transparent);
+  border-radius: 10px;
+  background: #0d1715c7;
+}
+.briefing-aim-preview svg {
+  width: 64px;
+  height: 64px;
+  overflow: visible;
+  border: 1px solid #70e3c050;
+  border-radius: 50%;
+  background: radial-gradient(circle, #6af0c315 0 18%, transparent 19%);
+}
+.briefing-aim-preview path { fill: #68f0c547; stroke: #82f5d0ba; stroke-width: 1.5; }
+.briefing-aim-preview > span { display: flex; flex-direction: column; }
+.briefing-aim-preview small { color: #79cdbd; font-size: 7px; font-weight: 950; letter-spacing: .06em; }
+.briefing-aim-preview b { margin-top: 3px; color: #dffff7; font-size: 12px; }
 .briefing-wagon-tooltip footer { margin-top: 8px; color: #e8d7b7; font-size: 10px; }
 .briefing-wagon-tooltip footer b { color: #f2d77b; }
 
@@ -1268,11 +1542,40 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   font-size: 28px;
   font-style: normal;
 }
+.perk-list > button > .perk-art {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle, #604129, #241a14);
+}
+.perk-art > .trophy-art,
+.perk-art--wagon > img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+.perk-list > button > .perk-art--recipe {
+  display: grid;
+  grid-template-columns: 1fr 10px 1fr;
+  gap: 0;
+}
+.perk-art--recipe > .trophy-art { width: 24px; height: 44px; object-fit: contain; }
+.perk-art--recipe > em { color: #ffe0a3; font-size: 12px; font-style: normal; font-weight: 950; }
+.perk-art--wagon > img { width: 62px; height: 60px; }
 .perk-list span { min-width: 0; display: flex; flex-direction: column; }
 .perk-list small { color: #72d9c6; font-size: 8px; font-weight: 950; letter-spacing: .1em; }
 .perk-list b { margin-top: 2px; color: #fff0d1; font-size: 14px; }
 .perk-list p { margin: 5px 0 0; color: #c9c0b4; font-size: 10px; font-weight: 750; line-height: 1.25; }
 .perk-list strong { color: #d7bb86; font-size: 24px; }
+.wagon-efficiency-warning {
+  margin: 7px 0 0;
+  padding: 5px 7px;
+  border: 1px solid #d46f5e66;
+  border-radius: 7px;
+  background: #351713bf;
+  color: #ffb0a1;
+  font-size: 8px;
+  font-weight: 900;
+}
 
 .pause-modal .primary-button { margin-top: 26px; }
 .debug-speed { width: 100%; margin-top: 18px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }

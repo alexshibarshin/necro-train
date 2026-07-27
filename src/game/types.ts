@@ -1,15 +1,15 @@
-export type TrophyId = 'bone' | 'fang' | 'ichor' | 'soul';
+export type TrophyId = 'bone' | 'fang' | 'claw' | 'eye' | 'heart' | 'carapace';
 export type WagonId = 'mortar' | 'coil' | 'harpoon';
 export type SectionId = 'locomotive' | WagonId;
 export type EnemyKind = 'hound' | 'flyer' | 'boarder' | 'blockade' | 'boss';
 export type Direction = 'left' | 'right' | 'rear';
 export type TargetPosition = 'locomotive' | 'head' | 'middle' | 'rear';
-export type RecipeId = 'shrapnel' | 'echo' | 'fury' | 'aim';
+export type RecipeId = 'shrapnel' | 'echo' | 'fury' | 'aim' | 'execution' | 'breach';
 export type StageVariantId = 'flanks' | 'pursuit' | 'heavy';
 export type PerkId =
-  | 'recipeShrapnel' | 'recipeEcho' | 'recipeFury' | 'recipeAim'
-  | 'affinityMortarBone' | 'affinityCoilSoul' | 'affinityHarpoonFang'
-  | 'powerBone' | 'powerFang' | 'powerIchor' | 'powerSoul'
+  | 'recipeShrapnel' | 'recipeEcho' | 'recipeFury' | 'recipeAim' | 'recipeExecution' | 'recipeBreach'
+  | 'affinityMortarBone' | 'affinityCoilEye' | 'affinityHarpoonFang'
+  | 'powerBone' | 'powerFang' | 'powerClaw' | 'powerEye' | 'powerHeart' | 'powerCarapace'
   | 'boostMortar' | 'boostCoil' | 'boostHarpoon'
   | 'cargoArmor' | 'engineTuning';
 export type GamePhase = 'briefing' | 'running' | 'paused' | 'perk' | 'victory' | 'defeat';
@@ -58,7 +58,7 @@ export interface EnemyState {
 
 export interface CombatFx {
   uid: number;
-  kind: 'coil' | 'mortarBlast' | 'harpoonImpact' | 'drop' | 'impact' | 'cargo' | 'muzzle';
+  kind: 'coil' | 'mortarBlast' | 'harpoonImpact' | 'drop' | 'impact' | 'cargo' | 'muzzle' | 'damage';
   x: number;
   y: number;
   fromX?: number;
