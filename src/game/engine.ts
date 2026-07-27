@@ -934,7 +934,23 @@ function updateEngine(game: GameState, dt: number) {
 
 export function stepGame(current: GameState, rawDt: number): GameState {
   if (current.phase !== 'running') return current;
-  const game = structuredClone(current);
+  // Only copy branches that the simulation mutates. structuredClone duplicated
+  // the complete route/config-shaped state 20+ times a second and also destroyed
+  // referential equality for static React subtrees.
+  const game: GameState = {
+    ...current,
+    locomotive: { ...current.locomotive },
+    wagons: current.wagons.map((wagon) => ({ ...wagon })),
+    storage: [...current.storage],
+    trophyBag: [...current.trophyBag],
+    enemies: current.enemies.map((enemy) => ({ ...enemy })),
+    waveSpawnTimers: { ...current.waveSpawnTimers },
+    wavePulses: { ...current.wavePulses },
+    activatedWaves: [...current.activatedWaves],
+    claimedSupplies: [...current.claimedSupplies],
+    projectiles: current.projectiles.map((projectile) => ({ ...projectile })),
+    overflow: current.overflow ? { ...current.overflow } : null,
+  };
   const placementScale = game.selectedStorage === null ? 1 : GAME_CONFIG.runtime.placementTimeScale;
   const dt = Math.min(rawDt, GAME_CONFIG.runtime.maxStepSec) * game.debugSpeed * placementScale;
 

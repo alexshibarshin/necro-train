@@ -39,17 +39,23 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
 }
 
 .world-background {
+  --track-tile: calc(min(100vw, 430px) * 2.416);
   position: absolute;
-  inset: -1000px -18%;
+  inset: calc(var(--track-tile) * -1) -18%;
   background-image:
     linear-gradient(#2a160633, #2a160633),
     url('/assets/backgrounds/wasteland-track-v2.png');
   background-size: 100% auto;
   background-repeat: repeat-y;
-  background-position: center var(--track-shift);
+  background-position: center 0;
   filter: saturate(.84) contrast(1.03);
-  transition: background-position .05s linear;
+  transform: translate3d(0, 0, 0);
+  animation: trackScroll var(--track-duration, 15s) linear infinite;
+  animation-play-state: paused;
+  will-change: transform;
 }
+.world--moving .world-background { animation-play-state: running; }
+@keyframes trackScroll { to { transform: translate3d(0, var(--track-tile), 0); } }
 
 .speed-lines {
   position: absolute;
@@ -1633,4 +1639,47 @@ button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action
   .formation-picker article { grid-template-columns: 62px 1fr 40px; }
   .formation-picker article > img { width: 62px; }
   .route-intel p { font-size: 10px; }
+}
+
+/*
+ * WebKit on older iPhones pays heavily for animated filters because each enemy
+ * and the complete train subtree are re-rasterized every frame. Keep the same
+ * silhouettes and combat readability while using compositor-friendly motion.
+ */
+@media (hover: none) and (pointer: coarse) {
+  .game-frame { box-shadow: none; }
+  .world-background { filter: none; }
+  .cargo-bar { backdrop-filter: none; }
+  .cargo-bar--danger { animation: none; }
+  .speed-dial,
+  .threat-indicator,
+  .train-column,
+  .train-sprite,
+  .enemy > img,
+  .projectile--harpoon,
+  .shot-line--coil {
+    filter: none;
+  }
+  .train-column::before {
+    filter: none;
+    opacity: .45;
+  }
+  .enemy {
+    animation: none;
+    contain: layout style;
+  }
+  .enemy--attached { animation: none; }
+  .enemy--hit > img { filter: brightness(1.45); }
+  .shot-line--coil { animation: none; }
+  .threat-indicator--active > span,
+  .route-wave--active { animation: none; }
+  .projectile,
+  .combat-fx { text-shadow: none; }
+  .projectile--mortar { box-shadow: 0 0 5px #ff8e3799; }
+  .combat-fx--damage > b { text-shadow: 0 1px 2px #000; }
+  .combat-fx--mortarBlast > i:nth-of-type(even) { display: none; }
+  .combat-fx--mortarBlast > i { box-shadow: none; }
+  .game-message,
+  .wagon-inspector,
+  .briefing-tooltip-backdrop { backdrop-filter: none; }
 }

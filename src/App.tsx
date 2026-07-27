@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GAME_CONFIG } from './config';
 import {
   activeRecipe,
@@ -503,7 +503,7 @@ function SelectionDrawer({
   );
 }
 
-function TrophyStorage({
+const TrophyStorage = memo(function TrophyStorage({
   game,
   setGame,
   onOpenRecipes,
@@ -549,7 +549,20 @@ function TrophyStorage({
       </div>
     </section>
   );
-}
+}, (previous, next) => {
+  const before = previous.game;
+  const after = next.game;
+  const sameStorage = before.storage.length === after.storage.length
+    && before.storage.every((id, index) => id === after.storage[index]);
+  const sameOverflow = before.overflow?.id === after.overflow?.id
+    && before.overflow?.remaining === after.overflow?.remaining;
+  return previous.setGame === next.setGame
+    && previous.onOpenRecipes === next.onOpenRecipes
+    && before.selectedStorage === after.selectedStorage
+    && before.unlockedRecipes === after.unlockedRecipes
+    && sameStorage
+    && sameOverflow;
+});
 
 function StarConditions({ compact = false }: { compact?: boolean }) {
   const conditions = [
@@ -801,15 +814,16 @@ function GameWorld({
   const placementTagSide = placementThreat?.direction === 'right' ? 'left' : 'right';
   const camera = cameraFor(game);
   const zone = speedZone(game.speed);
-  const trackShift = game.distance * 1.55;
-  const rumble = 0.35 + (game.speed - GAME_CONFIG.train.minSpeed) / (GAME_CONFIG.train.maxSpeed - GAME_CONFIG.train.minSpeed) * 0.65;
+  const trackDuration = zone === 'red' ? 7.5 : zone === 'fast' ? 9 : zone === 'green' ? 11 : 15;
+  const rumble = Math.round((0.35 + (game.speed - GAME_CONFIG.train.minSpeed)
+    / (GAME_CONFIG.train.maxSpeed - GAME_CONFIG.train.minSpeed) * 0.65) * 10) / 10;
 
   return (
     <>
       <main
-        className={`world world--${zone} ${selectedId ? 'world--selecting' : ''} ${inspectedWagon ? 'world--inspecting-wagon' : ''}`}
+        className={`world world--${zone} ${game.phase === 'running' ? 'world--moving' : ''} ${selectedId ? 'world--selecting' : ''} ${inspectedWagon ? 'world--inspecting-wagon' : ''}`}
         style={{
-          '--track-shift': `${trackShift}px`,
+          '--track-duration': `${trackDuration}s`,
           '--rumble': rumble,
         } as React.CSSProperties}
       >
@@ -870,13 +884,20 @@ export default function App() {
 
   useEffect(() => {
     let previous = performance.now();
-    const timer = window.setInterval(() => {
-      const now = performance.now();
-      const dt = (now - previous) / 1000;
+    let accumulator = 0;
+    let frame = 0;
+    const update = (now: number) => {
+      accumulator += Math.min(now - previous, GAME_CONFIG.runtime.maxStepSec * 1000);
       previous = now;
-      setGame((current) => stepGame(current, dt));
-    }, GAME_CONFIG.runtime.tickMs);
-    return () => window.clearInterval(timer);
+      if (accumulator >= GAME_CONFIG.runtime.tickMs) {
+        const dt = accumulator / 1000;
+        accumulator %= GAME_CONFIG.runtime.tickMs;
+        setGame((current) => stepGame(current, dt));
+      }
+      frame = window.requestAnimationFrame(update);
+    };
+    frame = window.requestAnimationFrame(update);
+    return () => window.cancelAnimationFrame(frame);
   }, []);
 
   useEffect(() => {
@@ -898,6 +919,11 @@ export default function App() {
   useEffect(() => {
     if (game.selectedStorage !== null) setInspectedWagon(null);
   }, [game.selectedStorage]);
+
+  const openRecipes = useCallback(() => {
+    setGame((current) => current.phase === 'running' ? togglePause(current) : current);
+    setRecipeBookOpen(true);
+  }, []);
 
   const overlay = useMemo(() => {
     if (recipeBookOpen) {
@@ -933,10 +959,7 @@ export default function App() {
           setGame={setGame}
           inspectedWagon={inspectedWagon}
           setInspectedWagon={setInspectedWagon}
-          onOpenRecipes={() => {
-            setGame((current) => current.phase === 'running' ? togglePause(current) : current);
-            setRecipeBookOpen(true);
-          }}
+          onOpenRecipes={openRecipes}
         />
         {overlay}
       </div>

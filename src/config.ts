@@ -22,7 +22,9 @@ export const GAME_CONFIG = {
     affinitiesStartUnlocked: true,
   },
   runtime: {
-    tickMs: 50,
+    // Render/simulation cadence is aligned to the display by requestAnimationFrame.
+    // 30 Hz is the mobile floor; CSS motion remains display-rate smooth.
+    tickMs: 1000 / 30,
     maxStepSec: 0.12,
     placementTimeScale: 0.2,
     debugSpeedMin: 0.25,
