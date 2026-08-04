@@ -1,37 +1,36 @@
-export type TrophyId = 'bone' | 'fang' | 'claw' | 'eye' | 'heart' | 'carapace';
+export type SoulId = 'common' | 'swift' | 'wrath';
 export type WagonId = 'mortar' | 'coil' | 'harpoon';
 export type SectionId = 'locomotive' | WagonId;
-export type EnemyKind = 'hound' | 'flyer' | 'boarder' | 'blockade' | 'boss';
-export type Direction = 'left' | 'right' | 'rear';
-export type TargetPosition = 'locomotive' | 'head' | 'middle' | 'rear';
-export type RecipeId = 'shrapnel' | 'echo' | 'fury' | 'aim' | 'execution' | 'breach';
-export type StageVariantId = 'flanks' | 'pursuit' | 'heavy';
-export type PerkId =
-  | 'recipeShrapnel' | 'recipeEcho' | 'recipeFury' | 'recipeAim' | 'recipeExecution' | 'recipeBreach'
-  | 'affinityMortarBone' | 'affinityCoilEye' | 'affinityHarpoonFang'
-  | 'powerBone' | 'powerFang' | 'powerClaw' | 'powerEye' | 'powerHeart' | 'powerCarapace'
-  | 'boostMortar' | 'boostCoil' | 'boostHarpoon'
-  | 'cargoArmor' | 'engineTuning';
-export type GamePhase = 'briefing' | 'running' | 'paused' | 'intel' | 'perk' | 'victory' | 'defeat';
+export type EnemyKind = 'hound' | 'boarder' | 'blockade' | 'flyer' | 'boss';
+export type EnemyFaction = 'monsters' | 'pirates' | 'elementals';
+export type Direction = 'left' | 'right';
+export type TargetPosition = 'head' | 'middle' | 'rear';
+export type StageVariantId = 'monsterlands' | 'ironRoad' | 'spiritStorm';
+export type GamePhase = 'briefing' | 'running' | 'paused' | 'intel' | 'victory' | 'defeat';
+export type SpeedZone = 'low' | 'green' | 'fast' | 'red';
 
-export interface TimedTrophy {
-  id: TrophyId;
-  remaining: number;
-  max: number;
-}
-
-export interface FuelState extends TimedTrophy {
-  thrust: number;
+export interface FurnaceState {
+  fuel: number;
+  fuelCapacity: number;
+  stage: number;
+  effects: SoulId[];
+  flash: number;
 }
 
 export interface SectionState {
   id: SectionId;
   hit: number;
+  furnace: FurnaceState;
+}
+
+export interface LocomotiveState extends SectionState {
+  id: 'locomotive';
+  cooldown: number;
+  flash: number;
 }
 
 export interface WagonState extends SectionState {
   id: WagonId;
-  slots: (TimedTrophy | null)[];
   cooldown: number;
   flash: number;
   aimAngle: number;
@@ -42,42 +41,43 @@ export interface WagonState extends SectionState {
 export interface EnemyState {
   uid: number;
   kind: EnemyKind;
+  faction: EnemyFaction;
   direction: Direction;
+  waveIndex: number;
   target: SectionId;
   hp: number;
   maxHp: number;
-  progress: number;
-  spawnOffset: number;
-  attackCooldown: number;
-  attached: boolean;
-  carrier: boolean;
-  trophy: TrophyId | null;
-  wave: number;
-  hit: number;
+  longitudinal: number;
+  lateral: number;
+  worldSpeed: number;
+  attackWindup: number;
+  attacking: boolean;
   attackAnimation: number;
-  exposedRemaining: number;
-  exposedDamageBonus: number;
+  retreating: boolean;
+  hit: number;
+  leaked: boolean;
 }
 
 export interface CombatFx {
   uid: number;
-  kind: 'coil' | 'mortarBlast' | 'harpoonImpact' | 'drop' | 'impact' | 'cargo' | 'muzzle' | 'enemyMuzzle' | 'trainImpact' | 'damage';
+  kind: 'coil' | 'mortarBlast' | 'harpoonImpact' | 'drop' | 'muzzle' | 'trainImpact' | 'damage' | 'soulFeed' | 'pistol';
   x: number;
   y: number;
   fromX?: number;
   fromY?: number;
   color: string;
   label?: string;
-  trophy?: TrophyId;
+  soul?: SoulId;
   targetStorageIndex?: number;
+  collected?: boolean;
   remaining: number;
   duration?: number;
 }
 
 export interface ProjectileState {
   uid: number;
-  kind: 'mortar' | 'harpoon';
-  source: WagonId;
+  kind: 'mortar' | 'harpoon' | 'pistol';
+  source: SectionId;
   targetUid: number;
   fromX: number;
   fromY: number;
@@ -87,22 +87,7 @@ export interface ProjectileState {
   duration: number;
   damage: number;
   splashRadius: number;
-  exposureBonus: number;
-  label?: string;
-}
-
-export interface EnemyProjectileState {
-  uid: number;
-  kind: 'spit' | 'soulBolt';
-  sourceUid: number;
-  target: SectionId;
-  fromX: number;
-  fromY: number;
-  toX: number;
-  toY: number;
-  remaining: number;
-  duration: number;
-  damage: number;
+  factionDamageType: 'physical' | 'elemental';
 }
 
 export interface GameState {
@@ -110,6 +95,7 @@ export interface GameState {
   previousPhase: GamePhase;
   order: WagonId[];
   seed: number;
+  rng: number;
   stageVariant: StageVariantId;
   routeWaves: RouteWave[];
   supplies: SupplyEvent[];
@@ -119,58 +105,78 @@ export interface GameState {
   speed: number;
   cargo: number;
   maxCargo: number;
-  locomotive: SectionState;
+  locomotive: LocomotiveState;
   wagons: WagonState[];
-  fuels: (FuelState | null)[];
-  storage: (TrophyId | null)[];
-  trophyBag: TrophyId[];
-  trophyBagCycle: number;
+  storage: (SoulId | null)[];
   selectedStorage: number | null;
-  overflow: { id: TrophyId; remaining: number } | null;
+  overflow: { id: SoulId; remaining: number } | null;
   enemies: EnemyState[];
-  waveSpawnTimers: Record<string, number>;
-  wavePulses: Record<string, number>;
-  activatedWaves: string[];
+  activatedSpawns: string[];
   claimedSupplies: number[];
   effects: CombatFx[];
   projectiles: ProjectileState[];
-  enemyProjectiles: EnemyProjectileState[];
-  xp: number;
-  xpMax: number;
-  level: number;
-  perks: PerkId[];
-  perkChoices: PerkId[];
-  unlockedRecipes: RecipeId[];
-  affinities: Partial<Record<WagonId, TrophyId>>;
+  nextSoulDropIn: number;
   wave: number;
   kills: number;
-  trophiesCollected: number;
+  soulsCollected: number;
+  leaks: number;
+  bossKilled: boolean;
+  bossEscaped: boolean;
+  bossReward: number;
   message: string;
   messageTime: number;
   nextUid: number;
-  autoCombatEnabled: boolean;
-  autoActionCooldown: number;
   debugSpeed: number;
+}
+
+export interface SpawnPoint {
+  id: string;
+  distance: number;
+  direction: Direction;
+  groups: WaveGroup[];
 }
 
 export interface WaveGroup {
   kind: EnemyKind;
   count: number;
   target: TargetPosition;
-  carrier?: boolean;
+  longitudinalOffset?: number;
 }
 
 export interface RouteWave {
+  id: string;
   name: string;
+  faction: EnemyFaction;
   start: number;
   end: number;
-  direction: Direction;
-  focus: TargetPosition;
-  spawnEverySec: number;
-  groups: WaveGroup[];
+  spawns: SpawnPoint[];
+  finale: boolean;
 }
 
 export interface SupplyEvent {
   distance: number;
-  trophy: TrophyId;
+  soul: SoulId;
+}
+
+export interface PlacementPreview {
+  canAccept: boolean;
+  kind: 'locomotive' | 'wagon';
+  kicker: string;
+  result: string;
+  detail: string;
+  stage: number;
+  burnMultiplier: number;
+  fuelSeconds: number;
+  newEffect: SoulId | null;
+}
+
+export interface WagonReadout {
+  active: boolean;
+  damageMultiplier: number;
+  attackRateMultiplier: number;
+  turnMultiplier: number;
+  projectileMultiplier: number;
+  arc: number;
+  range: number;
+  fuelSeconds: number;
 }
